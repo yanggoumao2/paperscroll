@@ -94,6 +94,7 @@ def ping(port: int) -> dict | None:
 def port_free(host: str, port: int) -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((host, port))
         return True
     except OSError:
@@ -236,12 +237,13 @@ class DesktopApi:
 
 
 class NativeWindow:
-    """One window for the whole run. Closing it only hides it; the tray's 退出 really quits."""
+    """Own the desktop window and route explicit quits to the server shutdown."""
 
     def __init__(self, port: int, background: bool):
         import webview
         self.port, self.quitting, self.hinted, self.minimized = port, False, False, False
         self.on_hide = None
+        self.on_quit = None
         self.has_tray = True
         self.api = DesktopApi()
         self.win = webview.create_window(APP, local_url(port), js_api=self.api, width=1180, height=900,
@@ -254,6 +256,10 @@ class NativeWindow:
         self.win.events.maximized += lambda: setattr(self, "minimized", False)
 
     def _closing(self):
+        # Cocoa also calls this hook for the native Quit action.
+        if sys.platform == "darwin" and not self.quitting and self.on_quit:
+            self.on_quit()
+            return True
         if self.quitting or not self.has_tray:   # without a tray icon there is no way back: closing quits
             return True
         threading.Thread(target=self.win.hide, daemon=True).start()
@@ -549,9 +555,31 @@ def main() -> None:
         icon = None
 
         def quit_():
-            if icon:
-                icon.stop()
-            window.quit()
+            if window.quitting:
+                return
+            window.quitting = True
+            log.info("Desktop quit requested; stopping HTTP service")
+            server.should_exit = True
+            if sys.platform == "darwin":
+                from AppKit import NSApp, NSEvent, NSApplicationDefined, NSMakePoint
+                from PyObjCTools import AppHelper
+
+                # The tray and webview share NSApplication. Stop its loop on the main thread.
+                def stop_application():
+                    app = NSApp()
+                    app.stop_(None)
+                    # Wake the loop so AppKit can observe the stop request.
+                    event = NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+                        NSApplicationDefined, NSMakePoint(0, 0), 0, 0.0, 0, None, 0, 0, 0
+                    )
+                    app.postEvent_atStart_(event, True)
+
+                AppHelper.callAfter(stop_application)
+            else:
+                if icon:
+                    icon.stop()
+                window.quit()
+        window.on_quit = quit_
         window.api._on_update_started = lambda: threading.Timer(1.5, quit_).start()
         try:   # no tray on some Linux desktops (or an X11 tray that fails): closing the window then quits
             icon = make_tray(show, quit_, update_started=lambda: threading.Timer(0.5, quit_).start())
