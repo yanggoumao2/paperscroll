@@ -100,7 +100,7 @@ def enrich_pending(stop_event, status) -> int:
         # liked/saved first, then never-looked-up papers oldest first (they are the ones that already have
         # citations or a published version), then stale ones; papers younger than 3 days wait
         "SELECT p.id FROM papers p LEFT JOIN interactions i ON i.id = p.id "
-        "WHERE (p.oa_at IS NULL OR p.oa_at < ?) AND p.published < ? "
+        "WHERE (p.oa_at IS NULL OR p.oa_at < ?) AND p.published < ? AND p.id NOT LIKE '%:%' "
         "ORDER BY (COALESCE(i.liked, 0) + COALESCE(i.saved, 0)) DESC, (p.oa_at IS NOT NULL), p.oa_at, p.published ASC",
         (stale, (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()))]
     con.close()

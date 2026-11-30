@@ -1,0 +1,985 @@
+[
+ {
+  "id": "S137773608",
+  "name": "Nature",
+  "issn": "0028-0836",
+  "publisher": "Nature Portfolio",
+  "h": 1982,
+  "fields": [
+   "综合"
+  ]
+ },
+ {
+  "id": "S3880285",
+  "name": "Science",
+  "issn": "0036-8075",
+  "publisher": "American Association for the Advancement of Science",
+  "h": 1889,
+  "fields": [
+   "综合"
+  ]
+ },
+ {
+  "id": "S110447773",
+  "name": "Cell",
+  "issn": "0092-8674",
+  "publisher": "Cell Press",
+  "h": 1317,
+  "fields": [
+   "综合",
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S125754415",
+  "name": "Proceedings of the National Academy of Sciences",
+  "issn": "0027-8424",
+  "publisher": "National Academy of Sciences",
+  "h": 1279,
+  "fields": [
+   "综合"
+  ]
+ },
+ {
+  "id": "S64187185",
+  "name": "Nature Communications",
+  "issn": "2041-1723",
+  "publisher": "Nature Portfolio",
+  "h": 793,
+  "fields": [
+   "综合"
+  ]
+ },
+ {
+  "id": "S2737427234",
+  "name": "Science Advances",
+  "issn": "2375-2548",
+  "publisher": "American Association for the Advancement of Science",
+  "h": 408,
+  "fields": [
+   "综合"
+  ]
+ },
+ {
+  "id": "S2912241403",
+  "name": "Nature Machine Intelligence",
+  "issn": "2522-5839",
+  "publisher": "Nature Portfolio",
+  "h": 187,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S199944782",
+  "name": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+  "issn": "0162-8828",
+  "publisher": "IEEE Computer Society",
+  "h": 605,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S118988714",
+  "name": "Journal of Machine Learning Research",
+  "issn": "1532-4435",
+  "publisher": "The MIT Press",
+  "h": 250,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S196139623",
+  "name": "Artificial Intelligence",
+  "issn": "0004-3702",
+  "publisher": "Elsevier BV",
+  "h": 320,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S25538012",
+  "name": "International Journal of Computer Vision",
+  "issn": "0920-5691",
+  "publisher": "Springer Science+Business Media",
+  "h": 316,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S4393919742",
+  "name": "Transactions on machine learning research",
+  "issn": "2835-8856",
+  "publisher": null,
+  "h": 146,
+  "fields": [
+   "人工智能 / 机器学习"
+  ]
+ },
+ {
+  "id": "S4210213233",
+  "name": "Science Robotics",
+  "issn": "2470-9476",
+  "publisher": "American Association for the Advancement of Science",
+  "h": 184,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S144620930",
+  "name": "IEEE Transactions on Robotics",
+  "issn": "1552-3098",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 255,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S73484101",
+  "name": "The International Journal of Robotics Research",
+  "issn": "0278-3649",
+  "publisher": "SAGE Publishing",
+  "h": 287,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S4210169774",
+  "name": "IEEE Robotics and Automation Letters",
+  "issn": "2377-3766",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 199,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S184954342",
+  "name": "IEEE Transactions on Automatic Control",
+  "issn": "0018-9286",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 494,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S51360982",
+  "name": "Automatica",
+  "issn": "0005-1098",
+  "publisher": "Elsevier BV",
+  "h": 408,
+  "fields": [
+   "机器人 / 控制"
+  ]
+ },
+ {
+  "id": "S103482838",
+  "name": "Communications of the ACM",
+  "issn": "0001-0782",
+  "publisher": "Association for Computing Machinery",
+  "h": 481,
+  "fields": [
+   "计算机系统 / 软件 / 安全"
+  ]
+ },
+ {
+  "id": "S8351582",
+  "name": "IEEE Transactions on Software Engineering",
+  "issn": "0098-5589",
+  "publisher": "IEEE Computer Society",
+  "h": 318,
+  "fields": [
+   "计算机系统 / 软件 / 安全"
+  ]
+ },
+ {
+  "id": "S157921468",
+  "name": "ACM Computing Surveys",
+  "issn": "0360-0300",
+  "publisher": "Association for Computing Machinery",
+  "h": 404,
+  "fields": [
+   "计算机系统 / 软件 / 安全"
+  ]
+ },
+ {
+  "id": "S133795288",
+  "name": "IEEE Transactions on Dependable and Secure Computing",
+  "issn": "1545-5971",
+  "publisher": "IEEE Computer Society",
+  "h": 149,
+  "fields": [
+   "计算机系统 / 软件 / 安全"
+  ]
+ },
+ {
+  "id": "S97130795",
+  "name": "IEEE Transactions on Parallel and Distributed Systems",
+  "issn": "1045-9219",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 213,
+  "fields": [
+   "计算机系统 / 软件 / 安全"
+  ]
+ },
+ {
+  "id": "S118992489",
+  "name": "Journal of the ACM",
+  "issn": "0004-5411",
+  "publisher": "Association for Computing Machinery",
+  "h": 320,
+  "fields": [
+   "理论计算机 / 算法"
+  ]
+ },
+ {
+  "id": "S153560523",
+  "name": "SIAM Journal on Computing",
+  "issn": "0097-5397",
+  "publisher": "Society for Industrial and Applied Mathematics",
+  "h": 264,
+  "fields": [
+   "理论计算机 / 算法"
+  ]
+ },
+ {
+  "id": "S4502562",
+  "name": "IEEE Transactions on Information Theory",
+  "issn": "0018-9448",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 466,
+  "fields": [
+   "理论计算机 / 算法"
+  ]
+ },
+ {
+  "id": "S168680287",
+  "name": "IEEE Transactions on Signal Processing",
+  "issn": "1053-587X",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 385,
+  "fields": [
+   "电子 / 信号 / 通信"
+  ]
+ },
+ {
+  "id": "S90422530",
+  "name": "IEEE Journal on Selected Areas in Communications",
+  "issn": "0733-8716",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 357,
+  "fields": [
+   "电子 / 信号 / 通信"
+  ]
+ },
+ {
+  "id": "S63459445",
+  "name": "IEEE Transactions on Wireless Communications",
+  "issn": "1536-1276",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 320,
+  "fields": [
+   "电子 / 信号 / 通信"
+  ]
+ },
+ {
+  "id": "S4210173141",
+  "name": "IEEE Transactions on Image Processing",
+  "issn": "1057-7149",
+  "publisher": "Institute of Electrical and Electronics Engineers",
+  "h": 420,
+  "fields": [
+   "电子 / 信号 / 通信"
+  ]
+ },
+ {
+  "id": "S4210239724",
+  "name": "Nature Electronics",
+  "issn": "2520-1131",
+  "publisher": "Nature Portfolio",
+  "h": 205,
+  "fields": [
+   "电子 / 信号 / 通信"
+  ]
+ },
+ {
+  "id": "S45918994",
+  "name": "Annals of Mathematics",
+  "issn": "0003-486X",
+  "publisher": "Princeton University",
+  "h": 370,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S98347115",
+  "name": "Inventiones mathematicae",
+  "issn": "0020-9910",
+  "publisher": "Springer Science+Business Media",
+  "h": 295,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S130224168",
+  "name": "Journal of the American Mathematical Society",
+  "issn": "0894-0347",
+  "publisher": "American Mathematical Society",
+  "h": 199,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S113542759",
+  "name": "Acta Mathematica",
+  "issn": "0001-5962",
+  "publisher": "Mittag-Leffler Institute",
+  "h": 224,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S160107561",
+  "name": "SIAM Review",
+  "issn": "0036-1445",
+  "publisher": "Society for Industrial and Applied Mathematics",
+  "h": 247,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S193920097",
+  "name": "Mathematical Programming",
+  "issn": "0025-5610",
+  "publisher": "Springer Science+Business Media",
+  "h": 268,
+  "fields": [
+   "数学"
+  ]
+ },
+ {
+  "id": "S119757635",
+  "name": "The Annals of Statistics",
+  "issn": "0090-5364",
+  "publisher": "Institute of Mathematical Statistics",
+  "h": 371,
+  "fields": [
+   "统计"
+  ]
+ },
+ {
+  "id": "S4394736638",
+  "name": "Journal of the American Statistical Association",
+  "issn": "0162-1459",
+  "publisher": "Taylor & Francis",
+  "h": 518,
+  "fields": [
+   "统计"
+  ]
+ },
+ {
+  "id": "S145009937",
+  "name": "Journal of the Royal Statistical Society Series B (Statistical Methodology)",
+  "issn": "1369-7412",
+  "publisher": "Oxford University Press",
+  "h": 339,
+  "fields": [
+   "统计"
+  ]
+ },
+ {
+  "id": "S172180718",
+  "name": "Biometrika",
+  "issn": "0006-3444",
+  "publisher": "Oxford University Press",
+  "h": 365,
+  "fields": [
+   "统计"
+  ]
+ },
+ {
+  "id": "S103895331",
+  "name": "Nature Materials",
+  "issn": "1476-1122",
+  "publisher": "Nature Portfolio",
+  "h": 677,
+  "fields": [
+   "凝聚态 / 材料"
+  ]
+ },
+ {
+  "id": "S24807848",
+  "name": "Physical Review Letters",
+  "issn": "0031-9007",
+  "publisher": "American Physical Society",
+  "h": 1078,
+  "fields": [
+   "凝聚态 / 材料",
+   "量子"
+  ]
+ },
+ {
+  "id": "S6791298",
+  "name": "Physical Review B",
+  "issn": "1098-0121",
+  "publisher": "American Physical Society",
+  "h": 481,
+  "fields": [
+   "凝聚态 / 材料"
+  ]
+ },
+ {
+  "id": "S99352657",
+  "name": "Advanced Materials",
+  "issn": "0935-9648",
+  "publisher": "Wiley",
+  "h": 776,
+  "fields": [
+   "凝聚态 / 材料"
+  ]
+ },
+ {
+  "id": "S156274416",
+  "name": "Nature Physics",
+  "issn": "1745-2473",
+  "publisher": "Nature Portfolio",
+  "h": 447,
+  "fields": [
+   "凝聚态 / 材料",
+   "量子"
+  ]
+ },
+ {
+  "id": "S7822423",
+  "name": "Nature Nanotechnology",
+  "issn": "1748-3387",
+  "publisher": "Nature Portfolio",
+  "h": 525,
+  "fields": [
+   "凝聚态 / 材料"
+  ]
+ },
+ {
+  "id": "S137042341",
+  "name": "Physical Review X",
+  "issn": "2160-3308",
+  "publisher": "American Physical Society",
+  "h": 272,
+  "fields": [
+   "量子"
+  ]
+ },
+ {
+  "id": "S4210195673",
+  "name": "PRX Quantum",
+  "issn": "2691-3399",
+  "publisher": "American Physical Society",
+  "h": 132,
+  "fields": [
+   "量子"
+  ]
+ },
+ {
+  "id": "S4210226432",
+  "name": "Quantum",
+  "issn": "2521-327X",
+  "publisher": "Verein zur Förderung des Open Access Publizierens in den Quantenwissenschaften",
+  "h": 142,
+  "fields": [
+   "量子"
+  ]
+ },
+ {
+  "id": "S2738600312",
+  "name": "npj Quantum Information",
+  "issn": "2056-6387",
+  "publisher": "Nature Portfolio",
+  "h": 136,
+  "fields": [
+   "量子"
+  ]
+ },
+ {
+  "id": "S4210238307",
+  "name": "Physical Review D",
+  "issn": "2470-0010",
+  "publisher": "American Physical Society",
+  "h": 275,
+  "fields": [
+   "高能 / 天体 / 宇宙学"
+  ]
+ },
+ {
+  "id": "S187585107",
+  "name": "Journal of High Energy Physics",
+  "issn": "1029-8479",
+  "publisher": "Springer Nature",
+  "h": 453,
+  "fields": [
+   "高能 / 天体 / 宇宙学"
+  ]
+ },
+ {
+  "id": "S1980519",
+  "name": "The Astrophysical Journal",
+  "issn": "0004-637X",
+  "publisher": "IOP Publishing",
+  "h": 770,
+  "fields": [
+   "高能 / 天体 / 宇宙学"
+  ]
+ },
+ {
+  "id": "S2764494557",
+  "name": "Nature Astronomy",
+  "issn": "2397-3366",
+  "publisher": "Nature Portfolio",
+  "h": 156,
+  "fields": [
+   "高能 / 天体 / 宇宙学"
+  ]
+ },
+ {
+  "id": "S195663288",
+  "name": "Monthly Notices of the Royal Astronomical Society",
+  "issn": "0035-8711",
+  "publisher": "Oxford University Press",
+  "h": 554,
+  "fields": [
+   "高能 / 天体 / 宇宙学"
+  ]
+ },
+ {
+  "id": "S152000018",
+  "name": "Journal of Fluid Mechanics",
+  "issn": "0022-1120",
+  "publisher": "Cambridge University Press",
+  "h": 509,
+  "fields": [
+   "应用物理 / 流体 / 光学"
+  ]
+ },
+ {
+  "id": "S120392215",
+  "name": "Nature Photonics",
+  "issn": "1749-4885",
+  "publisher": "Nature Portfolio",
+  "h": 485,
+  "fields": [
+   "应用物理 / 流体 / 光学"
+  ]
+ },
+ {
+  "id": "S4210197940",
+  "name": "Optica",
+  "issn": "2334-2536",
+  "publisher": "Optica Publishing Group",
+  "h": 203,
+  "fields": [
+   "应用物理 / 流体 / 光学"
+  ]
+ },
+ {
+  "id": "S2498964232",
+  "name": "Light Science & Applications",
+  "issn": "2047-7538",
+  "publisher": "Springer Nature",
+  "h": 223,
+  "fields": [
+   "应用物理 / 流体 / 光学"
+  ]
+ },
+ {
+  "id": "S2764453006",
+  "name": "Physical Review Applied",
+  "issn": "2331-7019",
+  "publisher": "American Physical Society",
+  "h": 151,
+  "fields": [
+   "应用物理 / 流体 / 光学"
+  ]
+ },
+ {
+  "id": "S203256638",
+  "name": "Nature Medicine",
+  "issn": "1078-8956",
+  "publisher": "Nature Portfolio",
+  "h": 816,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S62468778",
+  "name": "New England Journal of Medicine",
+  "issn": "0028-4793",
+  "publisher": "Massachusetts Medical Society",
+  "h": 1590,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S49861241",
+  "name": "The Lancet",
+  "issn": "0099-5355",
+  "publisher": "Elsevier BV",
+  "h": 1310,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S106963461",
+  "name": "Nature Biotechnology",
+  "issn": "0733-222X",
+  "publisher": "Nature Portfolio",
+  "h": 675,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S127827428",
+  "name": "Nature Methods",
+  "issn": "1548-7091",
+  "publisher": "Nature Portfolio",
+  "h": 538,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S137905309",
+  "name": "Nature Genetics",
+  "issn": "1061-4036",
+  "publisher": "Nature Portfolio",
+  "h": 836,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S172573765",
+  "name": "JAMA",
+  "issn": "0002-9955",
+  "publisher": "American Medical Association",
+  "h": 1041,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S4393911389",
+  "name": "BMJ",
+  "issn": "0007-1447",
+  "publisher": "BMJ",
+  "h": 646,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S139253143",
+  "name": "Nature Structural & Molecular Biology",
+  "issn": "1545-9985",
+  "publisher": "Nature Portfolio",
+  "h": 352,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S1336409049",
+  "name": "eLife",
+  "issn": "2050-084X",
+  "publisher": "eLife Sciences Publications Ltd",
+  "h": 332,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S134668137",
+  "name": "Nucleic Acids Research",
+  "issn": "0305-1048",
+  "publisher": "Oxford University Press",
+  "h": 907,
+  "fields": [
+   "生物 / 医学"
+  ]
+ },
+ {
+  "id": "S45757444",
+  "name": "Neuron",
+  "issn": "0896-6273",
+  "publisher": "Cell Press",
+  "h": 747,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S2298632",
+  "name": "Nature Neuroscience",
+  "issn": "1097-6256",
+  "publisher": "Nature Portfolio",
+  "h": 643,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S2764866340",
+  "name": "Nature Human Behaviour",
+  "issn": "2397-3374",
+  "publisher": "Nature Portfolio",
+  "h": 207,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S5555990",
+  "name": "Journal of Neuroscience",
+  "issn": "0270-6474",
+  "publisher": "Society for Neuroscience",
+  "h": 705,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S192051125",
+  "name": "Trends in Cognitive Sciences",
+  "issn": "1364-6613",
+  "publisher": "Elsevier BV",
+  "h": 500,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S26843219",
+  "name": "Nature reviews. Neuroscience",
+  "issn": "1471-003X",
+  "publisher": "Nature Portfolio",
+  "h": 610,
+  "fields": [
+   "神经科学 / 认知"
+  ]
+ },
+ {
+  "id": "S111155417",
+  "name": "Journal of the American Chemical Society",
+  "issn": "0002-7863",
+  "publisher": "American Chemical Society",
+  "h": 945,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S202193212",
+  "name": "Nature Chemistry",
+  "issn": "1755-4330",
+  "publisher": "Nature Portfolio",
+  "h": 375,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S67393510",
+  "name": "Angewandte Chemie International Edition",
+  "issn": "1433-7851",
+  "publisher": "Wiley",
+  "h": 759,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S41143188",
+  "name": "Chemical Reviews",
+  "issn": "0009-2665",
+  "publisher": "American Chemical Society",
+  "h": 1073,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S4210229375",
+  "name": "Nature Catalysis",
+  "issn": "2520-1158",
+  "publisher": "Nature Portfolio",
+  "h": 245,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S184645833",
+  "name": "Chemical Science",
+  "issn": "2041-6520",
+  "publisher": "Royal Society of Chemistry",
+  "h": 295,
+  "fields": [
+   "化学"
+  ]
+ },
+ {
+  "id": "S23254222",
+  "name": "American Economic Review",
+  "issn": "0002-8282",
+  "publisher": "American Economic Association",
+  "h": 711,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S95464858",
+  "name": "Econometrica",
+  "issn": "0012-9682",
+  "publisher": "Wiley",
+  "h": 589,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S203860005",
+  "name": "The Quarterly Journal of Economics",
+  "issn": "0033-5533",
+  "publisher": "Oxford University Press",
+  "h": 637,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S95323914",
+  "name": "Journal of Political Economy",
+  "issn": "0022-3808",
+  "publisher": "University of Chicago Press",
+  "h": 572,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S88935262",
+  "name": "The Review of Economic Studies",
+  "issn": "0034-6527",
+  "publisher": "Oxford University Press",
+  "h": 409,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S5353659",
+  "name": "The Journal of Finance",
+  "issn": "0022-1082",
+  "publisher": "Wiley",
+  "h": 709,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S170137484",
+  "name": "Review of Financial Studies",
+  "issn": "0893-9454",
+  "publisher": "Oxford University Press",
+  "h": 443,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S149240962",
+  "name": "Journal of Financial Economics",
+  "issn": "0304-405X",
+  "publisher": "Elsevier BV",
+  "h": 627,
+  "fields": [
+   "经济 / 金融"
+  ]
+ },
+ {
+  "id": "S183584863",
+  "name": "Nature Climate Change",
+  "issn": "1758-678X",
+  "publisher": "Nature Portfolio",
+  "h": 415,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ },
+ {
+  "id": "S48977010",
+  "name": "Nature Geoscience",
+  "issn": "1752-0894",
+  "publisher": "Nature Portfolio",
+  "h": 368,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ },
+ {
+  "id": "S36624081",
+  "name": "Geophysical Research Letters",
+  "issn": "0094-8276",
+  "publisher": "American Geophysical Union",
+  "h": 451,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ },
+ {
+  "id": "S80591372",
+  "name": "Journal of Climate",
+  "issn": "0894-8755",
+  "publisher": "American Meteorological Society",
+  "h": 427,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ },
+ {
+  "id": "S2764782578",
+  "name": "Earth's Future",
+  "issn": "2328-4277",
+  "publisher": "American Geophysical Union",
+  "h": 147,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ },
+ {
+  "id": "S140302479",
+  "name": "Bulletin of the American Meteorological Society",
+  "issn": "0003-0007",
+  "publisher": "American Meteorological Society",
+  "h": 325,
+  "fields": [
+   "地球 / 大气 / 气候"
+  ]
+ }
+]

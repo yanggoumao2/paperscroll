@@ -316,6 +316,23 @@ def card(row, inter=None) -> dict:
     venue = cv or ((t["short"] + (" " + year.group(0) if year else "")) if t["short"] else "") or src
     cats = (row["categories"] or "").split()
     pid = row["id"]
+    keys = row.keys()
+    source = (row["source"] if "source" in keys else None) or "arxiv"
+    if source != "arxiv":   # bioRxiv / medRxiv / journals: links and labels of their own
+        from . import sources
+        page = row["url"] or (f"https://doi.org/{row['doi']}" if row["doi"] else "")
+        pdf = row["pdf_link"] or ""
+        page_label = {"biorxiv": "bioRxiv 页面", "medrxiv": "medRxiv 页面"}.get(source, "期刊页面")
+        # the journal's name is on the stamp (venue); the folio says what kind of source it is
+        primary = (sources.SOURCE_NAMES.get(source, source) + " · " + sources.code_label(row["primary_cat"] or "")) \
+            if source != "journal" else "期刊"
+        tags = [sources.code_label(c) for c in cats[:4]]
+        if source in ("biorxiv", "medrxiv"):
+            venue = venue if row["journal_ref"] else ""   # a preprint: only show a venue once it is published
+            accepted = bool(row["journal_ref"])
+    else:
+        page, pdf, page_label = f"https://arxiv.org/abs/{pid}", f"https://arxiv.org/pdf/{pid}", "arXiv 页面"
+        primary, tags = row["primary_cat"], [CAT_NAMES.get(c, c) for c in cats[:4]]
     g = glance.analyze(row["title"], row["abstract"], row["comment"])
     return {
         "id": pid,
@@ -331,22 +348,26 @@ def card(row, inter=None) -> dict:
         "last_author": names[-1] if len(names) > 1 else "",
         "affiliations": affs[:4],
         "venue": venue,
-        "accepted": bool(accepted or row["venue"] or oa_venue),
+        "accepted": bool(accepted or row["venue"] or oa_venue) if source in ("arxiv", "journal") else bool(accepted),
         "tier": {"ccf": t["ccf"], "core": t["core"]},
         "citations": row["citations"],
-        "primary": row["primary_cat"],
-        "tags": [CAT_NAMES.get(c, c) for c in cats[:4]],
+        "primary": primary,
+        "source": source,
+        "tags": tags,
         "categories": cats,
         "published": (row["published"] or "")[:10],
         "comment": row["comment"],
         "has_fig": row["fig_state"] == 1,
         "fig_state": row["fig_state"],
         # state 0/3 = not looked up yet / transient error: let the image endpoint try lazily
-        "fig": f"/api/img/{pid}",                 # no figure in the HTML: the server sends the PDF's first page
-        "fig_page": row["fig_state"] == 2,
-        "arxiv_url": f"https://arxiv.org/abs/{pid}",
-        "pdf_url": f"https://arxiv.org/pdf/{pid}",
-        "html_url": f"https://arxiv.org/html/{pid}",
+        # no figure in the HTML: the server sends the PDF's first page. Other sources with neither a PubMed Central
+        # figure nor an open PDF (fig_state 2 from the start) have no picture at all.
+        "fig": None if (source != "arxiv" and row["fig_state"] == 2) else f"/api/img/{pid}",
+        "fig_page": row["fig_state"] == 2 and source == "arxiv",
+        "arxiv_url": page,                         # the paper's own page (name kept for older app versions)
+        "page_url": page, "page_label": page_label,
+        "pdf_url": pdf,
+        "html_url": f"https://arxiv.org/html/{pid}" if source == "arxiv" else page,
         "doi": row["doi"],
         "liked": bool(inter and inter["liked"]),
         "saved": bool(inter and inter["saved"]),

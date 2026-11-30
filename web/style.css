@@ -129,6 +129,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
   border: 2px solid var(--red); outline: 1px solid var(--red); outline-offset: 2px; padding: 3px 7px; border-radius: 3px; }
 .seal small { display: block; font-size: 9.5px; letter-spacing: .04em; margin-top: 1px; text-align: center; font-weight: 500; }
 .seal.inline { position: static; transform: rotate(-3deg); align-self: flex-start; margin: 2px 0 0 4px; }
+.seal.inline { width: fit-content; max-width: 100%; }   /* its wrapper is a block: the stamp keeps its own width */
+/* no picture (bioRxiv, closed journals): a short text sits in the middle of the page instead of at the top */
+.card-body.nofig > .folio + * { margin-top: auto; }
 
 .card h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; margin: 0; font-family: var(--serif); font-weight: 600; font-size: calc(var(--fs) * 1.6); line-height: 1.08;
   letter-spacing: -.012em; text-wrap: balance; }
@@ -690,3 +693,5 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rd-body .algo .aln { display: inline-block; width: 2.1em; text-indent: 0; color: var(--muted); font-family: var(--mono); font-size: .85em; }
 .rd-body figure.other { margin: 1em 0; }
 .rd-body figure.other figcaption { margin: 0 0 .3em; }
+.rd-body .eq > .eqf.wide { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.rd-body sup, .rd-body sub, .rd-pop sup, .rd-pop sub { line-height: 0; }   /* superscript citations do not open up the line */

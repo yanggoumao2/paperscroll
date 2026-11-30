@@ -39,7 +39,17 @@
       return;
     }
     if (cur !== c) return;
-    if (d.source === "pdf") { mode = "pdf"; c._noHtml = true; toast("这篇没有 HTML 版，改用 PDF", 2200); return openPdf(c); }
+    if (d.source === "pdf") { mode = "pdf"; c._noHtml = true; toast("这篇没有可排版的全文，改用 PDF", 2200); return openPdf(c); }
+    if (d.source === "external") {   // bioRxiv / medRxiv without a Europe PMC copy, closed-access journal papers
+      c._noHtml = true; mode = "external";
+      const why = /^(biorxiv|medrxiv)$/.test(c.source || "")
+        ? `${c.source === "biorxiv" ? "bioRxiv" : "medRxiv"} 不允许程序下载全文，Europe PMC 也还没有收录这篇的全文。`
+        : "这篇没有开放获取的全文（出版社未开放，或 Europe PMC 没有收录）。";
+      docEl.className = "rd-doc ext"; updateBar();
+      docEl.innerHTML = `<div class="rd-wait">${esc(why)}<br>可以在浏览器里打开原文阅读（学校网络或机构登录后可能能看全文）。<br>
+        <button class="rd-btn" data-open-page>在浏览器打开原文</button></div>`;
+      return;
+    }
     render(c, d);
   }
   function close() {
@@ -56,8 +66,11 @@
     doc = d; mode = "html";
     docEl.className = "rd-doc html";
     const authors = (c.authors || []).slice(0, 12).map(esc).join(", ") + ((c.authors || []).length > 12 ? " …" : "");
+    const origin = d.source === "epmc"
+      ? `${esc(c.doi ? "DOI " + c.doi : c.id)} · ${esc(c.venue || c.primary || "")} · 全文来自 Europe PMC（出版社提供的 XML）`
+      : `arXiv:${esc(c.id)} · ${esc(c.primary || "")} · 由作者的 LaTeX 转换（arXiv HTML）`;
     docEl.innerHTML = `<header class="rd-head">
-        <div class="kicker">arXiv:${esc(c.id)} · ${esc(c.primary || "")} · 由作者的 LaTeX 转换（arXiv HTML）</div>
+        <div class="kicker">${origin}</div>
         <h1 lang="en">${esc(c.title)}</h1><p class="rd-authors">${authors}</p>
         <p class="rd-hint">点任意段落翻译这段 · 标题旁「译」翻译整节 · 选中文字也能翻译</p></header>
       <div class="rd-body" lang="en">${d.html}</div>`;
@@ -104,6 +117,15 @@
     el.textContent = ""; el.appendChild(box);
     if (tag) el.appendChild(tag);
     el.classList.add("k");
+    if (disp) fitEquation(box);
+  }
+  // a display formula wider than the column is set smaller until it fits (down to 65%); beyond that it scrolls
+  function fitEquation(box) {
+    const over = box.scrollWidth / Math.max(1, box.clientWidth);
+    if (over <= 1.01) return;
+    const scale = Math.max(0.65, 0.98 / over);
+    box.style.fontSize = (scale * 100).toFixed(1) + "%";
+    if (box.scrollWidth > box.clientWidth + 1) box.classList.add("wide");
   }
   function hyphenate(el) {
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(".m, code, a.ext, .rt") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
@@ -337,17 +359,20 @@
   docEl.addEventListener("click", (e) => {
     if (e.target.closest("[data-retry-pdf]")) open(cur, "pdf");
     if (e.target.closest("[data-ext]") && cur) openUrl(cur.pdf_url);
+    if (e.target.closest("[data-open-page]") && cur) openUrl(cur.page_url || cur.arxiv_url);
   });
 
   // ---------------------------------------------------------------- header
   $(".rd-back", R).addEventListener("click", close);
   $(".rd-mode", R).addEventListener("click", () => { if (!cur) return; saveProgress(); open(cur, mode === "pdf" ? "html" : "pdf"); });
-  new MutationObserver(() => {   // header buttons follow the mode
+  const updateBar = () => {   // header buttons follow the mode and what this paper has
+    const canPdf = !!(cur && cur.pdf_url && !/^(biorxiv|medrxiv)$/.test(cur.source || ""));
     $(".rd-mode", R).textContent = mode === "pdf" ? "网页版" : "PDF";
-    $(".rd-mode", R).classList.toggle("hidden", mode === "pdf" && !!(cur && cur._noHtml));
+    $(".rd-mode", R).classList.toggle("hidden", mode === "external" || (mode === "pdf" && !!(cur && cur._noHtml)) || (mode === "html" && !canPdf));
     $(".rd-zoom", R).classList.toggle("hidden", mode !== "pdf");
-    $(".rd-tocbtn", R).classList.toggle("hidden", mode === "pdf");
-  }).observe(docEl, { attributes: true, attributeFilter: ["class"] });
+    $(".rd-tocbtn", R).classList.toggle("hidden", mode !== "html");
+  };
+  new MutationObserver(updateBar).observe(docEl, { attributes: true, attributeFilter: ["class", "data-m"] });
 
   window.psReader = {
     open, close, isOpen,

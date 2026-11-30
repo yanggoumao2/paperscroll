@@ -2,6 +2,25 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.5.0 — 2026-11-30
+
+- More sources besides arXiv: **bioRxiv** and **medRxiv** preprints by subject (official bioRxiv API), and the
+  leading **journals** of each field — 98 of them, from Nature, Science, Cell, NEJM and The Lancet to TPAMI,
+  Science Robotics, PRL, JACS, AER and Econometrica — from OpenAlex. Pick them in Settings → 论文库 → 选择类目与来源
+  (bioRxiv / medRxiv subjects and journals grouped by field, searchable); the field presets include them. Journal
+  papers whose arXiv version is already in the library are not added twice.
+- Full text for them in the same reader: journal articles in PubMed Central through Europe PMC (the publisher's
+  XML, with figures from the article's image package), open-access PDFs in the app, otherwise the paper's own page
+  in the browser (bioRxiv / medRxiv do not let programs download their full text). Journal papers in PubMed
+  Central get their first figure as the card picture.
+- Titles and abstracts: TeX math is shown as readable text (15×, π₀, ℝᵈ, √n, x̂, …) instead of "15times";
+  \cite, \href and similar commands are cleaned up.
+- Full text: long inline formulas may break at operators, so far fewer paragraphs fall back to the browser's own
+  justification; display formulas wider than the screen are set smaller (down to 65%) instead of being cut off.
+- The full-text cache cleans itself: what was not opened for 60 days is removed (never for liked, saved or noted
+  papers), and the cache stays under 1.5 GB.
+- Cards without a picture keep their text in the middle of the page; a venue stamp keeps its own width.
+
 ## 0.4.0 — 2026-11-30
 
 - Full text (读全文): the whole paper inside the app instead of a PDF in the browser. arXiv's HTML version

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from . import texclean
+
 _ABBR = re.compile(r"(?:\b(?:e\.g|i\.e|et al|vs|cf|Fig|Eq|Sec|approx|resp|No|etc)\.)$", re.I)
 _SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'\[])")
 
@@ -43,7 +45,7 @@ def clean(text: str) -> str:
     """Strip the LaTeX that arXiv authors leave in abstracts."""
     t = re.sub(r"\\(?:textbf|textit|emph|texttt|mathrm|mathbf|text|textsc|mathcal)\{([^{}]*)\}", r"\1", text or "")
     t = re.sub(r"\\([%&_#])", r"\1", t)
-    t = re.sub(r"\$([^$]{1,60})\$", lambda m: re.sub(r"[{}\\]|_|\^", "", m.group(1)), t)
+    t = texclean.clean_tex(t)
     t = t.replace("---", "—").replace("--", "–").replace("~", " ").replace("``", "\u201c").replace("''", "\u201d")
     return t
 

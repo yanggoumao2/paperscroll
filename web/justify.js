@@ -14,7 +14,7 @@
     lsMax: 0.02, lsMin: 0.003,    // letter spacing a line may add / remove, in em
     lsCap: 1,                     // a loose line takes at most lsMax of letter spacing; the rest goes into the spaces
     stretch: 0.5, shrink: 0.15,   // how far a space may grow / shrink, as a fraction of its width
-    hyphenPen: 50, flagDemerit: 3000, fitDemerit: 3000, tol: 2,
+    hyphenPen: 50, mathPen: 150, flagDemerit: 3000, fitDemerit: 3000, tol: 2,
     // measured at 360 px (server/dev/justify_gaps.py): widest gap per line p95 2.1x a normal space (browser: 4.2x),
     // narrowest p5 0.93x; tighter shrink limits leave more loose lines, looser ones visibly cramp the text
   };
@@ -39,13 +39,20 @@
     for (const [p, it] of first) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0); }
     for (const [p, it] of last) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginRight) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (parseFloat(cs.paddingRight) || 0); }
   }
-  // formulas (KaTeX / MathML) and images are measured as laid out and moved into the lines whole
+  // formulas (KaTeX / MathML) and images are measured as laid out and moved into the lines whole. KaTeX splits
+  // inline math into pieces (.base) where TeX may break a line (after = or +): a long formula may break there too.
   const ATOM = ".m, .katex, math, img, .jx-atom";
+  const BREAK = { brk: true };
   function* textAndAtoms(root) {
     for (const c of root.childNodes) {
       if (c.nodeType === 3) yield c;
       else if (c.nodeType === 1) {
-        if (c.matches(ATOM)) yield c;
+        const bases = c.matches(".m, .katex") ? c.querySelectorAll(".katex-html > .base") : [];
+        if (bases.length > 1) {
+          const ml = c.querySelector(".katex-mathml");
+          if (ml) yield ml;                       // invisible (screen readers, copy): no width
+          for (let i = 0; i < bases.length; i++) { if (i) yield BREAK; yield bases[i]; }
+        } else if (c.matches(ATOM)) yield c;
         else if (getComputedStyle(c).display !== "none") yield* textAndAtoms(c);
       }
     }
@@ -53,10 +60,12 @@
   function tokenize(el) {
     const items = [], fonts = new Set(), styles = new Map();
     for (const node of textAndAtoms(el)) {
+      if (node === BREAK) { items.push({ t: "p", w: 0, pen: O.mathPen, flag: 0, hy: 0 }); continue; }
       if (node.nodeType === 1) {
         const path = [];
         for (let p = node.parentNode; p !== el; p = p.parentNode) path.unshift(p);
-        items.push({ t: "b", atom: node, text: "", w: node.getBoundingClientRect().width, y: 0, z: 0, n: 0, path, size: 0, ls: 0 });
+        const w = node.classList.contains("katex-mathml") ? 0 : node.getBoundingClientRect().width;
+        items.push({ t: "b", atom: node, text: "", w, y: 0, z: 0, n: 0, path, size: 0, ls: 0 });
         continue;
       }
       const parent = node.parentNode;

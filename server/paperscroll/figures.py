@@ -116,7 +116,8 @@ async def ensure(pids: list[str]) -> None:
         return
     con = db.connect()
     q = ",".join("?" * len(pids))
-    todo = [r["id"] for r in con.execute(f"SELECT id FROM papers WHERE id IN ({q}) AND fig_state IN (0,3)", pids)]
+    todo = [r["id"] for r in con.execute(f"SELECT id FROM papers WHERE id IN ({q}) AND fig_state IN (0,3)", pids)
+            if ":" not in r["id"]]   # arXiv HTML only; other sources: image_bytes() looks for a figure itself
     con.close()
     if not todo:
         return
@@ -197,12 +198,26 @@ def _render_isolated(data: bytes) -> bytes | None:
             return None
 
 
+def _pdf_url(pid: str) -> str | None:
+    if ":" not in pid:
+        return f"https://arxiv.org/pdf/{pid}"
+    con = db.connect()
+    row = con.execute("SELECT pdf_link, source FROM papers WHERE id=?", (pid,)).fetchone()
+    con.close()
+    if not row or not row["pdf_link"] or row["source"] in ("biorxiv", "medrxiv"):   # bioRxiv blocks automated downloads
+        return None
+    return row["pdf_link"]
+
+
 async def _pdf_cover(pid: str) -> bytes | None:
     """JPEG of the PDF's first page; b"" when there will never be one (no PDF, not a PDF, too large, unrenderable),
     None when it may work later (network)."""
+    url = _pdf_url(pid)
+    if not url:
+        return b""
     async with httpx.AsyncClient(headers={"User-Agent": UA}, follow_redirects=True) as client:
         try:
-            r = await client.get(f"https://arxiv.org/pdf/{pid}", timeout=45)
+            r = await client.get(url, timeout=45)
         except Exception as ex:
             log.info("pdf fetch failed %s: %r", pid, ex)
             return None
@@ -237,8 +252,12 @@ async def image_bytes(pid: str) -> bytes | None:
 
 async def _figure(pid: str) -> bytes | None:
     con = db.connect()
-    row = con.execute("SELECT fig_url FROM papers WHERE id=?", (pid,)).fetchone()
+    row = con.execute("SELECT fig_url, pmcid FROM papers WHERE id=?", (pid,)).fetchone()
     con.close()
+    if row and row["pmcid"] and not row["fig_url"]:   # journal papers in PubMed Central: their first figure
+        from . import fulltext
+        data = await fulltext.pmc_first_figure(row["pmcid"])
+        return _resize(data) if data else None
     if not row or not row["fig_url"]:
         return None
     async with httpx.AsyncClient(headers={"User-Agent": UA}, follow_redirects=True) as client:
@@ -247,7 +266,11 @@ async def _figure(pid: str) -> bytes | None:
             r.raise_for_status()
         except Exception:
             return None
-    data = r.content
+    return _resize(r.content)
+
+
+def _resize(data: bytes) -> bytes | None:
+    """Phone-sized JPEG on white; None for SVG or anything PIL cannot read."""
     try:
         from PIL import Image
         im = Image.open(io.BytesIO(data))

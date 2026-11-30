@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import arxiv, config, db, embed, enrich, openalex
+from . import arxiv, config, db, embed, enrich, openalex, sources
 
 log = logging.getLogger("paperscroll.jobs")
 
@@ -23,7 +23,10 @@ def _utc(s: str) -> datetime:
 
 
 def _unsynced() -> set[str]:
-    return set(config.load()["categories"]) - set(json.loads(db.kv_get("synced_cats") or "[]"))
+    synced = set(json.loads(db.kv_get("synced_cats") or "[]"))
+    for c in json.loads(db.kv_get("synced_src") or "[]"):      # bioRxiv / medRxiv / journals ("biorxiv.*" = all)
+        synced.add(c[:-2] if c.endswith(".*") else c)
+    return set(config.load()["categories"]) - synced
 
 
 def run_pipeline(full: bool = False) -> None:
@@ -37,11 +40,13 @@ def run_pipeline(full: bool = False) -> None:
         now = datetime.now(timezone.utc)
         STATUS.update(state="running", last_error=None)
 
+        all_cats = cats
+        cats = [c for c in cats if sources.is_arxiv_cat(c)]   # bioRxiv / medRxiv / journals: sources.ingest_all below
         synced_cats = set(json.loads(db.kv_get("synced_cats") or "[]"))
         new_cats = [c for c in cats if c not in synced_cats]
         old_cats = [c for c in cats if c in synced_cats]
         con = db.connect()
-        latest = con.execute("SELECT MAX(published) AS m FROM papers").fetchone()["m"]
+        latest = con.execute("SELECT MAX(published) AS m FROM papers WHERE id NOT LIKE '%:%'").fetchone()["m"]
         con.close()
 
         STATUS["step"] = "arXiv"
@@ -53,6 +58,12 @@ def run_pipeline(full: bool = False) -> None:
             since = (_utc(latest) - timedelta(days=3)) if (latest and not full) else now - timedelta(days=window)
             arxiv.ingest(old_cats, since, now, progress=prog)
 
+        if any(not sources.is_arxiv_cat(c) for c in all_cats):
+            STATUS["step"] = "bioRxiv / medRxiv / 期刊"
+            sources.ingest_all(all_cats, window, full, progress=prog, status=STATUS)
+            STATUS["step"] = "Europe PMC 全文"
+            sources.resolve_fulltext(_stop, STATUS)
+
         STATUS["step"] = "embedding"
         embed.embed_pending(_stop, STATUS)
 
@@ -62,6 +73,11 @@ def run_pipeline(full: bool = False) -> None:
             w.execute("DELETE FROM papers WHERE published < ? AND id NOT IN "
                       "(SELECT id FROM interactions WHERE liked=1 OR saved=1 OR comment IS NOT NULL)", (cutoff,))
         embed.INDEX.reload()
+        try:
+            from . import fulltext
+            fulltext.prune()
+        except Exception:
+            log.exception("full-text cache prune failed")
 
         STATUS["last_sync"] = datetime.now().isoformat(timespec="minutes")
         db.kv_set("last_sync", STATUS["last_sync"])

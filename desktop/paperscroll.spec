@@ -10,6 +10,7 @@ ROOT = HERE.parent
 datas = [
     (str(ROOT / "web"), "web"),                                   # the interface (and web/download/PaperScroll.apk if built)
     (str(ROOT / "server" / "paperscroll" / "venue_tiers.json"), "paperscroll"),
+    (str(ROOT / "server" / "paperscroll" / "journals.json"), "paperscroll"),   # the journal list (sources.py)
     (str(HERE / "icon.png"), "desktop"),
 ]
 datas += collect_data_files("fastembed")

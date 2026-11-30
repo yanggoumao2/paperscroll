@@ -63,7 +63,9 @@ def init() -> None:
     con = connect()
     con.executescript(SCHEMA)
     cols = {r["name"] for r in con.execute("PRAGMA table_info(papers)")}
-    for col, typ in (("oa_at", "TEXT"), ("oa_venue", "TEXT")):   # added after the first release
+    for col, typ in (("oa_at", "TEXT"), ("oa_venue", "TEXT"),   # added after the first release
+                     ("source", "TEXT"), ("url", "TEXT"), ("pdf_link", "TEXT"), ("pmcid", "TEXT"),   # 0.5: other sources
+                     ("ft_at", "TEXT")):   # when Europe PMC was last asked for a full text
         if col not in cols:
             con.execute(f"ALTER TABLE papers ADD COLUMN {col} {typ}")
     con.execute("CREATE INDEX IF NOT EXISTS papers_oa ON papers(oa_at)")   # status counts without scanning blobs

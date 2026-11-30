@@ -222,7 +222,7 @@
       ? `<div class="card-body wide">${folio}<div class="headline">${head}</div><div class="spread"><div class="col-fig">${plate}${restP}</div><div class="col-text">${glance}${meta}</div></div></div>`
       : wideMQ.matches
         ? `<div class="card-body wide">${folio}<div class="spread nofig"><div class="col-text">${head}${plate}${tail}</div></div></div>`
-        : `<div class="card-body">${folio}${head}${plate}${tail}</div>`;
+        : `<div class="card-body${c.fig ? "" : " nofig"}">${folio}${head}${plate}${tail}</div>`;
     return `${body}
       <div class="actions">
         <button data-act="like" class="like ${c.liked ? "on" : ""}" aria-label="喜欢">${IC.like}<span>喜欢</span></button>
@@ -609,7 +609,9 @@
       engage(c, "share"); share(c);
     } else if (kind === "pdf") {
       engage(c, "link");
-      if (window.psReader) window.psReader.open(c, "pdf"); else openUrl(c.pdf_url);
+      // bioRxiv / medRxiv do not let programs download their PDFs: those open in the browser, like papers without one
+      const inApp = window.psReader && c.pdf_url && !/^(biorxiv|medrxiv)$/.test(c.source || "");
+      if (inApp) window.psReader.open(c, "pdf"); else openUrl(c.pdf_url || c.page_url || c.arxiv_url);
     } else if (kind === "detail") {
       engage(c, "read"); openDetail(c);
     } else if (kind === "translate") {
@@ -800,10 +802,10 @@
       <p class="authors-all">${c.authors.map(esc).join(", ")}</p>
       ${c.affiliations.length ? `<p class="meta-line">${c.affiliations.map(esc).join(" · ")}</p>` : ""}
       ${c.comment ? `<p class="meta-line">COMMENT · ${esc(c.comment)}</p>` : ""}
-      <p class="meta-line">arXiv:${esc(c.id)} · ${esc(c.categories.join(" "))}</p>
+      <p class="meta-line">${!c.source || c.source === "arxiv" ? `arXiv:${esc(c.id)} · ${esc(c.categories.join(" "))}` : `${esc(c.doi ? "DOI " + c.doi : c.id)} · ${esc((c.tags || []).join(" · "))}`}</p>
       <div class="links">
-        <button data-full="pdf">PDF</button>
-        <button data-u="${esc(c.arxiv_url)}">arXiv 页面</button>
+        ${c.pdf_url && !/^(biorxiv|medrxiv)$/.test(c.source || "") ? `<button data-full="pdf">PDF</button>` : ""}
+        <button data-u="${esc(c.page_url || c.arxiv_url)}">${esc(c.page_label || "arXiv 页面")}</button>
         ${c.doi ? `<button data-u="https://doi.org/${esc(c.doi)}">DOI</button>` : ""}
       </div>`);
     $$("#sheet-content [data-u]").forEach((b) => b.addEventListener("click", () => openUrl(b.dataset.u)));
@@ -1147,21 +1149,23 @@
     else t.value = t.value.trim() ? t.value.trim() + "; " + b.textContent : b.textContent;
   });
   const CAT_NAMES = Object.fromEntries((window.ARXIV_CATS || []).flatMap((g) => g.items.map(([k, , zh]) => [k, zh])));
+  // the code shown next to a category: arXiv's own code, or the source for bioRxiv / medRxiv / journals
+  const catCode = (k) => ({ journal: "期刊", biorxiv: "bioRxiv", medrxiv: "medRxiv" }[k.split(".")[0]] || k);
   function renderCats() {
     renderTopicSugg();
-    $("#s-cats").innerHTML = cats.map((c, i) => `<span class="chip"><b>${esc(c)}</b>${CAT_NAMES[c] ? `<span class="cn">${esc(CAT_NAMES[c])}</span>` : ""}<button data-i="${i}" aria-label="删除 ${esc(c)}">×</button></span>`).join("");
+    $("#s-cats").innerHTML = cats.map((c, i) => `<span class="chip"><b>${esc(catCode(c))}</b>${CAT_NAMES[c] ? `<span class="cn">${esc(CAT_NAMES[c])}</span>` : ""}<button data-i="${i}" aria-label="删除 ${esc(c)}">×</button></span>`).join("");
   }
   // all arXiv categories by field, searchable in Chinese, English or by code
   function openCatPicker() {
     if (!catsLoaded) { toast("正在读取设置，稍等"); return; }
     const FIELDS = window.ARXIV_FIELDS || [];
-    openSheet(`<h3>选择 arXiv 类目</h3>
-      <p class="hint">勾选想看的类目，点「完成」后再点论文库里的「保存」开始同步。类目越多，同步越慢、占用空间越大。</p>
+    openSheet(`<h3>选择类目与来源</h3>
+      <p class="hint">arXiv 类目、bioRxiv / medRxiv 学科和各领域顶级期刊都在这里。勾选想看的，点「完成」后再点论文库里的「保存」开始同步。选得越多，同步越慢、占用空间越大。</p>
       <div class="cp-label">按研究方向一键添加</div>
       <div class="ob-fields cp-fields">${FIELDS.map((f, i) => `<button data-f="${i}">${esc(f.name)}</button>`).join("")}</div>
       <div class="cp-label">或者逐个挑选</div>
       <div class="cp-jump">${(window.ARXIV_CATS || []).map((g, i) => `<button data-g="${i}">${esc(g.zh)}</button>`).join("")}</div>
-      <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO" autocomplete="off">
+      <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO / 神经科学 / Nature" autocomplete="off">
       <div id="cp-list" class="cat-picker"></div>
       <div class="cp-done"><span id="cp-n" class="muted"></span><button class="btn ghost small" id="cp-clear">全部清空</button><button class="btn" id="cp-ok">完成</button></div>`);
     const list = $("#cp-list");
@@ -1170,7 +1174,7 @@
       list.innerHTML = (window.ARXIV_CATS || []).map((g, gi) => {
         const items = g.items.filter(([k, en, zh]) => !q || k.toLowerCase().includes(q) || en.toLowerCase().includes(q) || zh.includes(q));
         return items.length ? `<section id="cp-g${gi}"><h4>${esc(g.zh)}<span>${esc(g.en)}</span><em class="cp-bulk"><button data-all="${gi}">全选</button><button data-none="${gi}">清空</button></em></h4>${items.map(([k, en, zh]) =>
-          `<label class="cp-item"><input type="checkbox" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}><code>${esc(k)}</code><span class="zh">${esc(zh)}</span><span class="en">${esc(en)}</span></label>`).join("")}</section>` : "";
+          `<label class="cp-item"><input type="checkbox" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}><code>${esc(catCode(k))}</code><span class="zh">${esc(zh)}</span><span class="en">${esc(en)}</span></label>`).join("")}</section>` : "";
       }).join("") || `<p class="empty">没有匹配的类目</p>`;
       $("#cp-n").textContent = `已选 ${cats.length} 个`;
     };
@@ -1186,7 +1190,7 @@
       const f = FIELDS[+b.dataset.f]; let added = 0;
       for (const k of f.cats) if (!cats.includes(k)) { cats.push(k); added++; }
       draw(); renderCats();
-      toast(added ? `已加入 ${f.name} 的 ${added} 个类目${f.sparse ? "（这个领域不少论文不在 arXiv 上）" : ""}` : `${f.name} 的类目都已选上`);
+      toast(added ? `已加入 ${f.name} 的 ${added} 个类目${f.sparse ? "（这个领域的预印本还没全部接入）" : ""}` : `${f.name} 的类目都已选上`);
     });
     list.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-all], button[data-none]"); if (!b) return;
@@ -1292,7 +1296,7 @@
         $("#ob-examples").innerHTML = ex.map((x) => `<button>${esc(x)}</button>`).join("");
         $("#o-topic").placeholder = picked.size ? `例如：${ex[0]}` : "robot manipulation, especially VLA models and diffusion policies for bimanual tasks";
         const sparse = [...picked].filter((i) => FIELDS[i].sparse).map((i) => FIELDS[i].name);
-        $("#ob-note").textContent = sparse.length ? `${sparse.join("、")}：不少论文发表在期刊或 bioRxiv / ChemRxiv 上，不在 arXiv，这里能看到的会少一些。` : "";
+        $("#ob-note").textContent = sparse.length ? `${sparse.join("、")}：这个领域的预印本（如 ChemRxiv）还没接入，期刊只收了各领域的顶级期刊，能看到的会少一些。` : "";
         $("#ob-note").classList.toggle("hidden", !sparse.length);
       };
       $("#ob-fields").innerHTML = FIELDS.map((f, i) => `<button data-i="${i}">${esc(f.name)}</button>`).join("");

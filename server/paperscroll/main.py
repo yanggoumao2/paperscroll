@@ -170,7 +170,7 @@ class ConfigIn(BaseModel):
     translate_lang: str | None = None
 
 
-CAT_RE = re.compile(r"^[a-z\-]+(\.[A-Za-z\-]+)?$")
+CAT_RE = re.compile(r"^[a-z\-]+(\.[A-Za-z0-9\-]+)?$")   # arXiv codes, biorxiv.neuroscience, journal.S137773608
 
 
 def _tail(v: str | None) -> str | None:

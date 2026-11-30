@@ -44,11 +44,20 @@ def comment_venue(comment: str, journal_ref: str) -> tuple[str, bool]:
     return label, accepted
 
 
+def _s2_id(pid: str) -> str:
+    """arXiv papers by arXiv id; bioRxiv / journal papers ("doi:…") by DOI."""
+    if pid.startswith("doi:"):
+        return "DOI:" + pid[4:]
+    if pid.startswith("openalex:"):
+        return "DOI:none"   # no DOI: Semantic Scholar has nothing to match it with
+    return f"ARXIV:{pid}"
+
+
 def _post(client: httpx.Client, ids: list[str], key: str):
     headers = {"x-api-key": key} if key else {}
     for attempt in range(9):
         try:
-            r = client.post(S2_BATCH, params={"fields": FIELDS}, json={"ids": [f"ARXIV:{i}" for i in ids]},
+            r = client.post(S2_BATCH, params={"fields": FIELDS}, json={"ids": [_s2_id(i) for i in ids]},
                             headers=headers, timeout=60)
             if r.status_code == 200:
                 return r.json()
@@ -94,7 +103,7 @@ def enrich_pending(stop_event, status) -> int:
                     venue = ""
                 rows.append((now, tl, venue, item.get("citationCount"), pid))
             with db.writer() as w:
-                w.executemany("UPDATE papers SET s2_at=?, tldr=COALESCE(?, tldr), venue=?, "
+                w.executemany("UPDATE papers SET s2_at=?, tldr=COALESCE(?, tldr), venue=CASE WHEN source='journal' THEN venue ELSE ? END, "
                               "citations=COALESCE(?, citations) WHERE id=?", rows)
             done += len(chunk)
             status["s2"] = f"{done}/{len(ids)}"
