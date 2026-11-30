@@ -2,12 +2,12 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
-## Unreleased
+## 0.3.5 — 2026-11-30
 
-- Phones: close reading is justified again, without the big gaps between words. Line breaks are now chosen for
-  the whole paragraph at once (as TeX does) instead of line by line, with hyphenation and a touch of letter
-  spacing; at phone width the widest gap in a line is at most about twice a normal space in 95% of lines (before:
-  four times). The feed cards stay ragged-right on phones.
+- Phones: close reading and the feed cards are justified again, without the big gaps between words. Line breaks
+  are now chosen for the whole paragraph at once (as TeX does) instead of line by line, with hyphenation and a
+  touch of letter spacing; at phone width the widest gap in a line is at most about twice a normal space in 95%
+  of lines (before: four times).
 
 ## 0.3.4 — 2026-11-29
 

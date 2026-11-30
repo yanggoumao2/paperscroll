@@ -272,6 +272,7 @@
       document.fonts.ready.then(() => { el._fontWait = false; requestAnimationFrame(() => fitCard(el)); });
     }
     const paras = $$(".g-row, .tldr", el);
+    if (window.psJustify) paras.forEach((d) => window.psJustify.apply(d));   // phones: final line breaks before measuring
     const set = (n) => paras.forEach((d) => { d.style.webkitLineClamp = String(d.classList.contains("g-m") ? n + 1 : d.classList.contains("tldr") ? n * 2 : n); });
     const rest = $(".rest", el); if (rest) rest.style.display = "none";
     const facts = $(".facts", el), why = wide ? null : $(".why", el), h2 = wide ? null : $("h2", el);   // wide: headline is outside the text column
@@ -370,6 +371,7 @@
     const restFits = () => (wide && !restInText ? rest.getBoundingClientRect().bottom <= wide.getBoundingClientRect().bottom + 1 : fits(body));
     if (rest && ((wide && !restInText) || fits(body))) {
       rest.style.display = "-webkit-box";
+      window.psJustify?.apply(rest);
       let lines = wide ? 60 : 30; rest.style.webkitLineClamp = String(lines);
       while (lines >= 2 && !restFits()) { lines -= 1; rest.style.webkitLineClamp = String(lines); }
       if (lines < 2) rest.style.display = "none";
@@ -690,7 +692,7 @@
     try { tr = await getTranslation(c); } catch (e) { trError(e); return; } finally { btn?.classList.remove("busy"); }
     const L = langAttr(tr.lang), roles = c.roles || {}, S = tr.sents || [];
     const orig = [];
-    const swap = (node, html) => { if (!node) return; orig.push([node, node.innerHTML, node.getAttribute("lang") || "en"]); node.innerHTML = html; node.setAttribute("lang", L); };
+    const swap = (node, html) => { if (!node) return; window.psJustify?.restore(node); orig.push([node, node.innerHTML, node.getAttribute("lang") || "en"]); node.innerHTML = html; node.setAttribute("lang", L); };
     swap($("h2", el), esc(tr.title));
     const lbl = { p: "问题", m: "方法", r: "结果" }, key = { p: "problem", m: "method", r: "result" };
     for (const k of ["p", "m", "r"]) {

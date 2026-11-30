@@ -30,6 +30,15 @@
   const fontOf = (cs) => `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
 
   // ---- items: boxes (unbreakable text), glue (a space), penalties (a possible break inside a word)
+  const boxOf = (text, st) => ({ t: "b", text, w: measure(st.font, text) + st.ls * text.length, y: text.length * st.size * O.lsMax,
+    z: text.length * st.size * O.lsMin, path: st.path, n: text.length, font: st.font, size: st.size, ls: st.ls });
+  // inline elements' own margins, borders and padding (the 问题 / 摘要其余 labels) go to their first and last box
+  function edges(items) {
+    const first = new Map(), last = new Map();
+    for (const it of items) if (it.t === "b") for (const p of it.path) { if (!first.has(p)) first.set(p, it); last.set(p, it); }
+    for (const [p, it] of first) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0); }
+    for (const [p, it] of last) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginRight) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (parseFloat(cs.paddingRight) || 0); }
+  }
   function tokenize(el) {
     const items = [], fonts = new Set(), styles = new Map();
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -39,13 +48,14 @@
       if (!st) {
         const cs = getComputedStyle(parent), path = [];
         for (let p = parent; p !== el; p = p.parentNode) path.unshift(p);
-        st = { font: fontOf(cs), size: parseFloat(cs.fontSize), path };
+        st = { font: fontOf(cs), size: parseFloat(cs.fontSize), path, ls: parseFloat(cs.letterSpacing) || 0, nowrap: /^(nowrap|pre)$/.test(cs.whiteSpace) };
         styles.set(parent, st); fonts.add(st.font);
       }
-      const { font, size, path } = st;
+      const { font, size, path, ls, nowrap } = st;
       const space = measure(font, " ");
       const re = /(\s+)|(\S+)/g;
       for (let m; (m = re.exec(node.data));) {
+        if (m[1] && nowrap) { items.push(boxOf(" ", st)); continue; }   // e.g. "12 pp" in a .num: no break there
         if (m[1]) {
           const last = items[items.length - 1];
           if (last && last.t !== "g") items.push({ t: "g", w: space, y: space * O.stretch + size * O.lsMax, z: space * O.shrink + size * O.lsMin, path, n: 1 });
@@ -53,7 +63,7 @@
         }
         const word = m[2];
         let seg = "";
-        const box = () => { if (seg) items.push({ t: "b", text: seg, w: measure(font, seg), y: seg.length * size * O.lsMax, z: seg.length * size * O.lsMin, path, n: seg.length, font, size }); seg = ""; };
+        const box = () => { if (seg) items.push(boxOf(seg, st)); seg = ""; };
         for (let i = 0; i < word.length; i++) {
           const ch = word[i];
           if (ch === SHY) {
@@ -69,6 +79,7 @@
     }
     while (items.length && items[items.length - 1].t !== "b") items.pop();
     while (items.length && items[0].t !== "b") items.shift();
+    edges(items);
     return { items, fonts };
   }
 
@@ -163,27 +174,40 @@
     if (!m) return null;
     first.text = first.text.slice(m[0].length);
     first.n = first.text.length;
-    first.w = measure(first.font, first.text);
+    first.w = measure(first.font, first.text) + first.ls * first.text.length;
     first.y = first.n * first.size * O.lsMax; first.z = first.n * first.size * O.lsMin;
     return m[0];
   }
 
-  async function apply(el) {
+  // Justify el. Synchronous when its fonts are loaded (so a caller can measure right after), otherwise once
+  // they are. Does nothing if el is already justified for its current width and font size, unless forced.
+  function apply(el, force) {
     if (!el || !phone.matches || !/^en/i.test(el.getAttribute("lang") || "")) return;
+    if (!el.clientWidth) return;   // hidden: a later call (or the ResizeObserver) does it
+    const key = el.clientWidth + "|" + getComputedStyle(el).fontSize;
+    if (!force && el._jsrc != null && el._jkey === key) return;
+    if (!force && el._jsrc == null && el._jfail === key + "|" + el.innerHTML.length) return;   // failed here before: browser justification
     restore(el);
+    el._jkey = key;
     const gen = (el._jgen = (el._jgen || 0) + 1);
+    const { fonts } = tokenize(el);
+    const missing = [...fonts].filter((f) => { try { return !document.fonts.check(f); } catch { return false; } });
+    if (!missing.length) return layout(el, gen);
+    return Promise.all(missing.map((f) => document.fonts.load(f).catch(() => null))).then(() => {
+      if (el._jgen === gen && el.isConnected) layout(el, gen);
+    });
+  }
+
+  function layout(el, gen) {
     const src = el.innerHTML;
     try {
-      let { fonts } = tokenize(el);
-      await Promise.all([...fonts].map((f) => document.fonts.load(f).catch(() => null)));
-      if (el._jgen !== gen || el.innerHTML !== src || !el.isConnected) return;
       const { items } = tokenize(el);
       if (items.length < 8) return;
       const cs = getComputedStyle(el);
       const W = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const LH = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
       const capText = el.matches(".sheet .abs") ? takeDropCap(items) : null;
-      el._jsrc = src; el._jw = el.clientWidth; el._jfs = cs.fontSize;
+      el._jsrc = src;
       el.classList.add("kp");
       el.textContent = "";
       let capIndent = 0, capBottom = 0;
@@ -215,10 +239,11 @@
         if (fits) break;
       }
       if (!fits) throw new Error("overflow");
+      el._jerr = "";
       watch(el);
     } catch (e) {
       el._jerr = String(e && e.message || e);
-      if (el._jgen === gen) restore(el);
+      if (el._jgen === gen) { restore(el); el._jfail = el._jkey + "|" + el.innerHTML.length; }
     }
   }
 
@@ -233,12 +258,12 @@
   const ro = window.ResizeObserver ? new ResizeObserver((entries) => {
     for (const { target: el } of entries) {
       if (el._jsrc == null || !el.isConnected) { ro.unobserve(el); continue; }
-      if (el.clientWidth !== el._jw || getComputedStyle(el).fontSize !== el._jfs) requestAnimationFrame(() => apply(el));
+      if (el.clientWidth && el.clientWidth + "|" + getComputedStyle(el).fontSize !== el._jkey) requestAnimationFrame(() => apply(el, true));
     }
   }) : null;
   const watch = (el) => ro && ro.observe(el);
   document.fonts && document.fonts.addEventListener("loadingdone", () => {
-    for (const el of document.querySelectorAll(".kp")) apply(el);
+    for (const el of document.querySelectorAll(".kp")) apply(el, true);
   });
   phone.addEventListener && phone.addEventListener("change", () => {
     for (const el of document.querySelectorAll(".kp")) restore(el);
