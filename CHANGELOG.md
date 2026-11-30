@@ -2,6 +2,11 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## Unreleased
+
+- Fix (macOS): quitting PaperScroll stops the background HTTP service and releases its port. Closing the
+  window keeps the service running so paired phones stay connected.
+
 ## 0.5.1 — 2026-11-30
 
 - Starting the app no longer shows an empty page: a start-up screen appears as soon as the page arrives and says

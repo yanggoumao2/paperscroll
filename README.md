@@ -141,7 +141,8 @@ Download the package for your system from [Releases](https://github.com/yanggoum
 
 Pick your field and topic, and PaperScroll downloads papers and the embedding model (~120 MB) in the background
 (the first library takes 10–30 minutes; you can use it meanwhile). It then stays in the tray, starts at login and
-syncs daily. Closing the window does not quit it; reopen it from the tray icon.
+syncs daily. Closing the window keeps PaperScroll running on macOS, Windows, and Linux desktops with a tray.
+On macOS, use ⌘Q or choose Quit from the Dock or menu bar icon to stop the background service.
 
 ### 2. Phone: scan to pair
 

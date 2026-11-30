@@ -94,6 +94,8 @@ def ping(port: int) -> dict | None:
 def port_free(host: str, port: int) -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
+        if sys.platform != "win32":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((host, port))
         return True
     except OSError:
@@ -236,7 +238,7 @@ class DesktopApi:
 
 
 class NativeWindow:
-    """One window for the whole run. Closing it only hides it; the tray's 退出 really quits."""
+    """Own the desktop window and route explicit quits to the server shutdown."""
 
     def __init__(self, port: int, background: bool):
         import webview
@@ -254,7 +256,7 @@ class NativeWindow:
         self.win.events.maximized += lambda: setattr(self, "minimized", False)
 
     def _closing(self):
-        if self.quitting or not self.has_tray:   # without a tray icon there is no way back: closing quits
+        if self.quitting or (not self.has_tray and sys.platform != "darwin"):
             return True
         threading.Thread(target=self.win.hide, daemon=True).start()
         if not self.hinted and self.on_hide:
@@ -273,8 +275,28 @@ class NativeWindow:
         self.quitting = True
         self.win.destroy()
 
-    def run(self) -> None:
+    def run(self, on_quit) -> None:
         import webview
+        if sys.platform == "darwin":
+            from AppKit import NSTerminateCancel
+            from webview.platforms.cocoa import BrowserView
+
+            window = self
+
+            class PaperScrollAppDelegate(BrowserView.AppDelegate):
+                def applicationShouldTerminate_(self, app):
+                    # Defer AppKit termination while our shutdown handler stops the shared event loop.
+                    on_quit()
+                    return NSTerminateCancel
+
+                def applicationShouldHandleReopen_hasVisibleWindows_(self, app, has_visible_windows):
+                    if not has_visible_windows and not window.quitting:
+                        window.show()
+                    return True
+
+            # pywebview creates its application delegate when it opens the first Cocoa window.
+            BrowserView.AppDelegate = PaperScrollAppDelegate
+
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         ico = BASE / "desktop" / ("icon.ico" if sys.platform == "win32" else "icon.png")
@@ -549,9 +571,30 @@ def main() -> None:
         icon = None
 
         def quit_():
-            if icon:
-                icon.stop()
-            window.quit()
+            if window.quitting:
+                return
+            window.quitting = True
+            log.info("Desktop quit requested; stopping HTTP service")
+            server.should_exit = True
+            if sys.platform == "darwin":
+                from AppKit import NSApp, NSEvent, NSApplicationDefined, NSMakePoint
+                from PyObjCTools import AppHelper
+
+                # The tray and webview share NSApplication. Stop its loop on the main thread.
+                def stop_application():
+                    app = NSApp()
+                    app.stop_(None)
+                    # Wake the loop so AppKit can observe the stop request.
+                    event = NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+                        NSApplicationDefined, NSMakePoint(0, 0), 0, 0.0, 0, None, 0, 0, 0
+                    )
+                    app.postEvent_atStart_(event, True)
+
+                AppHelper.callAfter(stop_application)
+            else:
+                if icon:
+                    icon.stop()
+                window.quit()
         window.api._on_update_started = lambda: threading.Timer(1.5, quit_).start()
         try:   # no tray on some Linux desktops (or an X11 tray that fails): closing the window then quits
             icon = make_tray(show, quit_, update_started=lambda: threading.Timer(0.5, quit_).start())
@@ -561,7 +604,7 @@ def main() -> None:
             log.exception("tray unavailable")
             window.has_tray = False
             icon = None
-        window.run()   # blocks until the window is destroyed (tray → 退出, or closing it when there is no tray)
+        window.run(quit_)
         try:
             if icon:
                 icon.stop()
