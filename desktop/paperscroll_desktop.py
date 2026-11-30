@@ -275,28 +275,42 @@ class NativeWindow:
         self.quitting = True
         self.win.destroy()
 
-    def run(self, on_quit) -> None:
+    def _hook_macos_quit(self, on_terminate) -> None:
+        """⌘Q, Dock → Quit, log out and shut down reach the app delegate, not the window: stop the server there.
+
+        pywebview has no public hook for this, so its (internal) Cocoa delegate class is subclassed; the build pins
+        pywebview (desktop/build.sh). If a future pywebview no longer has it, skip the hook instead of failing to
+        start: ⌘Q then only hides the window and the tray's 退出 still quits."""
+        try:
+            from AppKit import NSTerminateNow
+            from webview.platforms.cocoa import BrowserView
+            base = getattr(BrowserView, "AppDelegate", None)
+            if base is None or not hasattr(base, "applicationShouldTerminate_") \
+                    or getattr(BrowserView, "_shared_app_delegate", None) is not None:
+                raise RuntimeError("pywebview's Cocoa app delegate is not where it used to be")
+        except Exception:
+            log.exception("macOS quit hook unavailable; use the menu bar icon → 退出 to quit")
+            return
+        window = self
+
+        class PaperScrollAppDelegate(base):
+            def applicationShouldTerminate_(self, app):
+                # Stop the server here, then let AppKit terminate. Cancelling instead would also cancel a log out
+                # or shut down that asked the app to quit.
+                on_terminate()
+                return NSTerminateNow
+
+            def applicationShouldHandleReopen_hasVisibleWindows_(self, app, has_visible_windows):
+                if not has_visible_windows and not window.quitting:
+                    window.show()
+                return True
+
+        BrowserView.AppDelegate = PaperScrollAppDelegate   # pywebview creates it when it opens the first window
+
+    def run(self, on_terminate) -> None:
         import webview
         if sys.platform == "darwin":
-            from AppKit import NSTerminateCancel
-            from webview.platforms.cocoa import BrowserView
-
-            window = self
-
-            class PaperScrollAppDelegate(BrowserView.AppDelegate):
-                def applicationShouldTerminate_(self, app):
-                    # Defer AppKit termination while our shutdown handler stops the shared event loop.
-                    on_quit()
-                    return NSTerminateCancel
-
-                def applicationShouldHandleReopen_hasVisibleWindows_(self, app, has_visible_windows):
-                    if not has_visible_windows and not window.quitting:
-                        window.show()
-                    return True
-
-            # pywebview creates its application delegate when it opens the first Cocoa window.
-            BrowserView.AppDelegate = PaperScrollAppDelegate
-
+            self._hook_macos_quit(on_terminate)
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         ico = BASE / "desktop" / ("icon.ico" if sys.platform == "win32" else "icon.png")
@@ -595,16 +609,24 @@ def main() -> None:
                 if icon:
                     icon.stop()
                 window.quit()
+
+        def terminate_():   # macOS asks the app to quit (⌘Q, Dock, log out): stop serving before the process ends
+            window.quitting = True
+            log.info("macOS quit requested; stopping HTTP service")
+            server.should_exit = True
+            thread.join(timeout=5)
         window.api._on_update_started = lambda: threading.Timer(1.5, quit_).start()
         try:   # no tray on some Linux desktops (or an X11 tray that fails): closing the window then quits
             icon = make_tray(show, quit_, update_started=lambda: threading.Timer(0.5, quit_).start())
-            window.on_hide = lambda: icon.notify("PaperScroll 还在后台运行，手机可以继续连接。从右下角托盘图标打开或退出。", APP)
+            where = {"darwin": "点 Dock 或菜单栏图标重新打开，⌘Q 退出", "win32": "从右下角托盘图标打开或退出"}
+            window.on_hide = lambda: icon.notify("PaperScroll 还在后台运行，手机可以继续连接。"
+                                                 + where.get(sys.platform, "从托盘图标打开或退出") + "。", APP)
             icon.run_detached()
         except Exception:
             log.exception("tray unavailable")
             window.has_tray = False
             icon = None
-        window.run(quit_)
+        window.run(terminate_)
         try:
             if icon:
                 icon.stop()

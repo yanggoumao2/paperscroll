@@ -2,10 +2,14 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
-## Unreleased
+## 0.5.2 — 2026-11-30
 
-- Fix (macOS): quitting PaperScroll stops the background HTTP service and releases its port. Closing the
-  window keeps the service running so paired phones stay connected.
+- Fix (macOS): quitting PaperScroll (⌘Q, Dock → Quit, the menu bar icon's 退出) stops the background HTTP
+  service and releases its port; before, it only hid the window. Closing the window keeps the service running
+  so paired phones stay connected, and clicking the Dock icon brings the window back. Logging out or shutting
+  down the Mac is not held up by PaperScroll. Thanks to @huhu3126137582-design (#1, #2).
+- The hint shown after closing the window names the right place to reopen it on each system (Dock / menu bar
+  on macOS, the tray on Windows and Linux).
 
 ## 0.5.1 — 2026-11-30
 

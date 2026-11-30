@@ -12,7 +12,9 @@ echo "PaperScroll desktop $VERSION ($(uname -s))"
 PY=desktop/.venv/bin/python
 [ -x "$PY" ] || uv venv desktop/.venv --python 3.12
 if [ "$(uname -s)" = "Darwin" ]; then
-  GUI=(pywebview)                                   # pulls in pyobjc (WKWebView)
+  # pulls in pyobjc (WKWebView). Pinned: the ⌘Q hook subclasses pywebview's internal Cocoa app delegate
+  # (NativeWindow._hook_macos_quit); test ⌘Q, Dock → Quit and log out on a Mac before raising it.
+  GUI=(pywebview==6.2.1)
 else
   GUI=("pywebview[qt]" PyQt6 PyQt6-WebEngine python-xlib)   # Qt WebEngine window, X11 tray
 fi
