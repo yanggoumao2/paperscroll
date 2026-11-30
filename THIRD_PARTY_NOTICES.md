@@ -10,6 +10,8 @@ PaperScroll's own code is MIT-licensed (see [LICENSE](LICENSE)). It bundles or u
 | Atkinson Hyperlegible (fonts) | `web/fonts/AtkinsonHyperlegible-*.woff2` | SIL Open Font License 1.1 — © Braille Institute of America |
 | IBM Plex Mono (fonts) | `web/fonts/IBMPlexMono-*.woff2` | SIL Open Font License 1.1 — © IBM Corp. |
 | hyphen (JavaScript hyphenation) | `web/vendor/hyphen.js` | ISC — © Yevhen Tiurin, see `web/vendor/hyphen-LICENSE.txt` |
+| KaTeX (formula rendering in the full-text reader) | `web/vendor/katex/` | MIT — © Khan Academy and other contributors, see `web/vendor/katex/LICENSE.txt` |
+| pdf.js (PDF pages in the full-text reader) | `web/vendor/pdfjs/` | Apache-2.0 — © Mozilla Foundation, see `web/vendor/pdfjs/LICENSE.txt` |
 | en-US hyphenation patterns | `web/vendor/hyphen-en-us.js` | distributed with the `hyphen` npm package (ISC); patterns originate from the TeX `hyph-utf8` project (hyph-en-us) |
 | Venue level table | `server/paperscroll/venue_tiers.json` | derived from the CCF recommended list via [CCFrank4dblp](https://github.com/WenyanLiu/CCFrank4dblp) data files (MIT) and the [CORE/ICORE](https://portal.core.edu.au/conf-ranks/) conference export; rankings belong to CCF and CORE |
 

@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PaperScroll">
 <meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -178,6 +179,19 @@
     <div class="sheet-backdrop"></div>
     <div class="sheet-body"><div class="sheet-grip"></div><div id="sheet-content"></div></div>
   </div>
+  <div id="reader" class="reader hidden" aria-label="全文">
+    <header class="rd-bar">
+      <button class="rd-back" aria-label="返回">‹</button>
+      <div class="rd-title"></div>
+      <button class="rd-zoom hidden" aria-label="放大">放大</button>
+      <button class="rd-mode">PDF</button>
+      <button class="rd-tocbtn">目录</button>
+    </header>
+    <div class="rd-prog"><i></i></div>
+    <div class="rd-scroll"><article class="rd-doc"></article></div>
+    <nav class="rd-toc hidden"><div class="rd-toclist"></div></nav>
+    <div class="rd-pop hidden"></div>
+  </div>
   <div id="viewer" class="viewer hidden"><div class="viewer-scroll"><img alt=""></div><div class="viewer-hint">点按放大 · 返回关闭</div></div>
   <div id="toast" class="toast hidden" role="status"></div>
 </div>
@@ -187,5 +201,7 @@
 <script src="vendor/hyphen-en-us.js"></script>
 <script src="justify.js"></script>
 <script src="app.js"></script>
+<script src="vendor/katex/katex.min.js" defer></script>
+<script src="reader.js"></script>
 </body>
 </html>

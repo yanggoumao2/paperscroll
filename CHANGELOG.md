@@ -2,6 +2,19 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.4.0 — 2026-11-30
+
+- Full text (读全文): the whole paper inside the app instead of a PDF in the browser. arXiv's HTML version
+  (converted from the authors' LaTeX; about 5 in 6 papers) is rewritten on the computer into the app's own
+  typography: sections with a table of contents, formulas with KaTeX (arXiv's MathML as fallback), figures that
+  open full screen, scrollable tables, pseudocode, theorems, footnotes; citations and references to figures or
+  equations open in a small card instead of jumping away. Tap a paragraph to translate it (formulas and
+  citations stay as they are), or 译 next to a heading for the whole section; translations are cached. The
+  reading position is kept per paper. Papers without an HTML version open as PDF pages inside the app (pdf.js),
+  where selected text can be translated as everywhere else. Pages, images and PDFs are fetched by the computer
+  and cached under `data/fulltext`, so the phone never needs to reach arXiv itself.
+- The PDF button on a card opens the PDF inside the app.
+
 ## 0.3.5 — 2026-11-30
 
 - Phones: close reading and the feed cards are justified again, without the big gaps between words. Line breaks

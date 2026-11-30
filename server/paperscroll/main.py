@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import logging
+import mimetypes
 import re
 import threading
 from contextlib import asynccontextmanager
@@ -20,6 +21,8 @@ from pydantic import BaseModel
 
 from . import __version__, auth, config, db, figures, jobs, rank
 from .embed import INDEX
+
+mimetypes.add_type("text/javascript", ".mjs")   # pdf.js modules; Windows' registry may not know the extension
 
 log = logging.getLogger("paperscroll")
 
@@ -277,6 +280,7 @@ class TranslateIn(BaseModel):
     id: str | None = None             # translate this paper's title + abstract sentences
     texts: list[str] | None = None    # or arbitrary selected text
     lang: str | None = None
+    xml: bool = False                 # texts are full-text paragraphs: English, <x i="n"/> marks formulas/citations to keep
 
 
 @app.post("/api/translate")
@@ -293,6 +297,11 @@ def translate_(t: TranslateIn):
             sents = c["sents"] or [c["abstract"]]
             out = tr.translate([c["title"]] + sents, lang)
             return {"lang": lang, "title": out[0], "sents": out[1:]}
+        if t.xml:
+            texts = [x[:12000] for x in (t.texts or [])][:50]
+            if not texts:
+                raise HTTPException(400, "nothing to translate")
+            return {"lang": lang, "texts": tr.translate(texts, lang, source="EN", xml=True)}
         texts = [x[:5000] for x in (t.texts or [])][:20]
         if not texts:
             raise HTTPException(400, "nothing to translate")
@@ -340,6 +349,55 @@ async def paper(pid: str):
     if not cards:
         raise HTTPException(404, "paper not in local database")
     return cards[0]
+
+
+@app.get("/api/fulltext/{pid:path}")
+async def fulltext_doc(pid: str):
+    """Full text for the reader: arXiv's HTML version rewritten for the app, or {"source": "pdf"}."""
+    from . import fulltext
+    if not fulltext.ok_pid(pid):
+        raise HTTPException(400, "not an arXiv id")
+    try:
+        d = await fulltext.get(pid)
+    except Exception as ex:
+        log.info("fulltext %s failed: %r", pid, ex)
+        raise HTTPException(502, "arXiv 暂时连不上，稍后再试")
+    return JSONResponse(fulltext.public(pid, d))
+
+
+# images inside the full text; SVG must never run scripts in this origin
+_IMG_HEADERS = {"Cache-Control": "public, max-age=2592000", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                "X-Content-Type-Options": "nosniff"}
+
+
+@app.get("/api/ft/img/{pid:path}/{k}")
+async def fulltext_img(pid: str, k: int):
+    from . import fulltext
+    if not fulltext.ok_pid(pid):
+        raise HTTPException(400)
+    try:
+        r = await fulltext.image(pid, k)
+    except Exception as ex:
+        log.info("fulltext img %s/%s failed: %r", pid, k, ex)
+        r = None
+    if not r:
+        raise HTTPException(404)
+    return Response(r[0], media_type=r[1], headers=_IMG_HEADERS)
+
+
+@app.get("/api/ft/pdf/{pid:path}")
+async def fulltext_pdf(pid: str):
+    from . import fulltext
+    if not fulltext.ok_pid(pid):
+        raise HTTPException(400)
+    try:
+        data = await fulltext.pdf(pid)
+    except Exception as ex:
+        log.info("fulltext pdf %s failed: %r", pid, ex)
+        raise HTTPException(502, "arXiv 暂时连不上，稍后再试")
+    if not data:
+        raise HTTPException(404, "没有 PDF")
+    return Response(data, media_type="application/pdf", headers={"Cache-Control": "private, max-age=2592000"})
 
 
 @app.get("/api/img/{pid:path}")

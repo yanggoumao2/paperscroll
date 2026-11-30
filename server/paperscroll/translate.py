@@ -38,12 +38,13 @@ def _key() -> str:
     return k
 
 
-def _h(lang: str, text: str) -> str:
-    return hashlib.sha1(f"{lang}\0{text}".encode("utf-8")).hexdigest()
+def _h(lang: str, text: str, xml: bool = False) -> str:
+    return hashlib.sha1(f"{lang}\0{'xml' + chr(0) if xml else ''}{text}".encode("utf-8")).hexdigest()
 
 
-def translate(texts: list[str], lang: str, source: str | None = "EN") -> list[str]:
+def translate(texts: list[str], lang: str, source: str | None = "EN", xml: bool = False) -> list[str]:
     """Translate a list of strings (English by default; source=None lets DeepL detect it, for selected text).
+    xml: the strings are XML fragments whose <x .../> elements (formulas, citations) DeepL must keep untouched.
     Cached strings are not sent again."""
     if lang not in LANGS:
         raise TranslateError(f"unsupported language {lang}")
@@ -54,7 +55,7 @@ def translate(texts: list[str], lang: str, source: str | None = "EN") -> list[st
         if not (t or "").strip():
             out[i] = t
             continue
-        r = con.execute("SELECT text FROM translations WHERE h=?", (_h(lang, t),)).fetchone()
+        r = con.execute("SELECT text FROM translations WHERE h=?", (_h(lang, t, xml),)).fetchone()
         if r:
             out[i] = r[0]
         else:
@@ -65,17 +66,19 @@ def translate(texts: list[str], lang: str, source: str | None = "EN") -> list[st
         with httpx.Client(timeout=30) as client:
             for s in range(0, len(todo), 50):   # DeepL accepts up to 50 texts per request
                 chunk = todo[s:s + 50]
-                res = _post(client, key, [texts[i] for i in chunk], lang, source)
+                res = _post(client, key, [texts[i] for i in chunk], lang, source, xml)
                 with db.writer() as w:
                     for i, tr in zip(chunk, res):
                         out[i] = tr
                         w.execute("INSERT OR REPLACE INTO translations(h, lang, text, ts) VALUES(?,?,?,?)",
-                                  (_h(lang, texts[i]), lang, tr, time.time()))
+                                  (_h(lang, texts[i], xml), lang, tr, time.time()))
     return [x if x is not None else "" for x in out]
 
 
-def _post(client: httpx.Client, key: str, texts: list[str], lang: str, source: str | None) -> list[str]:
+def _post(client: httpx.Client, key: str, texts: list[str], lang: str, source: str | None, xml: bool = False) -> list[str]:
     body = {"text": texts, "target_lang": lang, "preserve_formatting": True}
+    if xml:
+        body.update(tag_handling="xml", ignore_tags=["x"])
     if source:
         body["source_lang"] = source
     for attempt in range(4):

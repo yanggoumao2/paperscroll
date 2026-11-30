@@ -63,6 +63,9 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
 - Citation counts and published venues from [OpenAlex](https://openalex.org) (optionally Semantic Scholar).
 - Links to code and project pages found in the abstract; page and figure counts from the arXiv comment.
 - *Close reading*: the full abstract with each sentence coloured by its role, plus PDF / HTML / arXiv links.
+- *Full text* (读全文): the whole paper inside the app, set like the rest of it: sections with a table of contents,
+  formulas (KaTeX), figures and tables, citations and footnotes that open in place; tap a paragraph to translate it.
+  Built from arXiv's HTML version of the LaTeX source; papers without one open as PDF pages in the app.
 - On-demand translation with DeepL (free key): a whole card, the close reading, or just the selected text.
 - Paper and night themes, font size, and three densities: 精简 (method only, larger figure), 标准, 详读 (text
   complete, every author).

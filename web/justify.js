@@ -39,10 +39,26 @@
     for (const [p, it] of first) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0); }
     for (const [p, it] of last) { const cs = getComputedStyle(p); it.w += (parseFloat(cs.marginRight) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (parseFloat(cs.paddingRight) || 0); }
   }
+  // formulas (KaTeX / MathML) and images are measured as laid out and moved into the lines whole
+  const ATOM = ".m, .katex, math, img, .jx-atom";
+  function* textAndAtoms(root) {
+    for (const c of root.childNodes) {
+      if (c.nodeType === 3) yield c;
+      else if (c.nodeType === 1) {
+        if (c.matches(ATOM)) yield c;
+        else if (getComputedStyle(c).display !== "none") yield* textAndAtoms(c);
+      }
+    }
+  }
   function tokenize(el) {
     const items = [], fonts = new Set(), styles = new Map();
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let node; (node = walker.nextNode());) {
+    for (const node of textAndAtoms(el)) {
+      if (node.nodeType === 1) {
+        const path = [];
+        for (let p = node.parentNode; p !== el; p = p.parentNode) path.unshift(p);
+        items.push({ t: "b", atom: node, text: "", w: node.getBoundingClientRect().width, y: 0, z: 0, n: 0, path, size: 0, ls: 0 });
+        continue;
+      }
       const parent = node.parentNode;
       let st = styles.get(parent);
       if (!st) {
@@ -142,10 +158,10 @@
       while (k < stack.length && k < path.length && stack[k].src === path[k]) k++;
       stack.length = k; cur = k ? stack[k - 1].el : line;
       for (; k < path.length; k++) { const e = path[k].cloneNode(false); cur.appendChild(e); stack.push({ src: path[k], el: e }); cur = e; }
-      cur.appendChild(document.createTextNode(it.t === "g" ? " " : it.text));
+      cur.appendChild(it.atom || document.createTextNode(it.t === "g" ? " " : it.text));
       L += it.w; chars += it.n; y += it.y; z += it.z;
       if (it.t === "g") gaps++;
-      else { size = it.size; ly += it.n * it.size * O.lsMax; lz += it.n * it.size * O.lsMin; }
+      else if (!it.atom) { size = it.size; ly += it.n * it.size * O.lsMax; lz += it.n * it.size * O.lsMin; }
     }
     if (end && end.t === "p" && end.hy) {   // inside the last inline element, so a sentence highlight covers it
       const h = document.createElement("span");
@@ -169,7 +185,7 @@
   // a floated drop cap replaces the CSS ::first-letter, so that its size is known when breaking the first lines
   function takeDropCap(items) {
     const first = items[0];
-    if (!first || first.t !== "b") return null;
+    if (!first || first.t !== "b" || first.atom) return null;
     const m = first.text.match(/^\p{P}*[\p{L}\p{N}]/u);
     if (!m) return null;
     first.text = first.text.slice(m[0].length);
@@ -182,7 +198,7 @@
   // Justify el. Synchronous when its fonts are loaded (so a caller can measure right after), otherwise once
   // they are. Does nothing if el is already justified for its current width and font size, unless forced.
   function apply(el, force) {
-    if (!el || !phone.matches || !/^en/i.test(el.getAttribute("lang") || "")) return;
+    if (!el || !phone.matches || !/^en/i.test(el.closest("[lang]")?.getAttribute("lang") || "")) return;
     if (!el.clientWidth) return;   // hidden: a later call (or the ResizeObserver) does it
     const key = el.clientWidth + "|" + getComputedStyle(el).fontSize;
     if (!force && el._jsrc != null && el._jkey === key) return;

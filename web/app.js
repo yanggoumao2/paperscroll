@@ -608,7 +608,8 @@
     } else if (kind === "share") {
       engage(c, "share"); share(c);
     } else if (kind === "pdf") {
-      engage(c, "link"); openUrl(c.pdf_url);
+      engage(c, "link");
+      if (window.psReader) window.psReader.open(c, "pdf"); else openUrl(c.pdf_url);
     } else if (kind === "detail") {
       engage(c, "read"); openDetail(c);
     } else if (kind === "translate") {
@@ -750,7 +751,7 @@
         t = frag.textContent.replace(/­/g, "").replace(/\s+/g, " ").trim();
       }
       const node = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
-      if (t.length < 2 || t.length > 4000 || !node || !node.closest("#feed, #sheet, #library")) { selBtn.classList.add("hidden"); return; }
+      if (t.length < 2 || t.length > 4000 || !node || !node.closest("#feed, #sheet, #library, #reader")) { selBtn.classList.add("hidden"); return; }
       selText = t;
       const r = sel.getRangeAt(0).getBoundingClientRect(), app = $("#app").getBoundingClientRect();
       const top = Math.min(r.bottom - app.top + 10, app.height - 120);
@@ -794,18 +795,22 @@
       ${g.name || (g.kinds || []).length ? `<div class="kick">${g.name ? `<span class="name">${esc(g.name)}</span>` : ""}${(g.kinds || []).map((k) => `<span class="kind">${esc(k)}</span>`).join("")}</div>` : ""}
       ${Object.keys(roles).length ? `<div class="legend"><span class="lg-p">问题</span><span class="lg-m">方法</span><span class="lg-r">结果</span><em>原文摘要，按句子作用着色</em></div>` : ""}
       <p class="abs" lang="en">${sents.map((t, i) => `<span class="${tag[i] ? "s-" + tag[i] : ""}">${hi(t)}</span>`).join(" ")}</p>
+      <button class="read-full" data-full="html">读全文<span>正文 · 图表 · 公式，点段落即可翻译</span></button>
       ${facts ? `<div class="facts">${facts}</div>` : ""}
       <p class="authors-all">${c.authors.map(esc).join(", ")}</p>
       ${c.affiliations.length ? `<p class="meta-line">${c.affiliations.map(esc).join(" · ")}</p>` : ""}
       ${c.comment ? `<p class="meta-line">COMMENT · ${esc(c.comment)}</p>` : ""}
       <p class="meta-line">arXiv:${esc(c.id)} · ${esc(c.categories.join(" "))}</p>
       <div class="links">
-        <button class="primary" data-u="${esc(c.pdf_url)}">PDF</button>
-        <button data-u="${esc(c.html_url)}">HTML 全文</button>
+        <button data-full="pdf">PDF</button>
         <button data-u="${esc(c.arxiv_url)}">arXiv 页面</button>
         ${c.doi ? `<button data-u="https://doi.org/${esc(c.doi)}">DOI</button>` : ""}
       </div>`);
     $$("#sheet-content [data-u]").forEach((b) => b.addEventListener("click", () => openUrl(b.dataset.u)));
+    $$("#sheet-content [data-full]").forEach((b) => b.addEventListener("click", () => {
+      engage(c, "link");
+      if (window.psReader) window.psReader.open(c, b.dataset.full); else openUrl(b.dataset.full === "pdf" ? c.pdf_url : c.html_url);
+    }));
     $("#sheet-content .sheet-fig")?.addEventListener("click", (e) => openViewer(e.currentTarget.dataset.zoom));
     $("#sheet-content")._orig = null;
     $("#sheet-content .sheet-tr").addEventListener("click", (e) => translateSheet(c, e.currentTarget));
@@ -1263,6 +1268,7 @@
   });
   if (plug("App")) plug("App").addListener("backButton", () => {
     if (!viewer.classList.contains("hidden")) viewer.classList.add("hidden");
+    else if (window.psReader && window.psReader.back()) { /* reader handled it */ }
     else if (!$("#sheet").classList.contains("hidden")) closeSheet();
     else if (!$("#view-feed").classList.contains("active")) showView("feed");
     else plug("App").minimizeApp();
@@ -1339,5 +1345,7 @@
       history.replaceState(history.state, "", u.pathname + u.search + u.hash);
     } catch { /* not paired or offline */ }
   }
+  // shared with reader.js (全文精读)
+  window.psApp = { $, $$, api, abs, esc, toast, openUrl, openViewer, trError, langAttr, ls };
   boot();
 })();
