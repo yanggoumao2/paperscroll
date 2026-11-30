@@ -711,7 +711,8 @@
     const box = $("#sheet-content");
     if (box._orig) {
       for (const [node, html, lang] of box._orig) { node.innerHTML = html; node.setAttribute("lang", lang); }
-      box._orig = null; btn.classList.remove("on"); btn.textContent = "译"; return;
+      box._orig = null; btn.classList.remove("on"); btn.textContent = "译";
+      window.psJustify?.apply($(".abs", box)); return;
     }
     btn.classList.add("busy");
     let tr;
@@ -720,6 +721,7 @@
     const swap = (node, html) => { if (!node) return; orig.push([node, node.innerHTML, node.getAttribute("lang") || "en"]); node.innerHTML = html; node.setAttribute("lang", L); };
     swap($("h3", box), esc(tr.title));
     const abs = $(".abs", box);
+    window.psJustify?.restore(abs);   // translate the original sentences, not the justified lines
     if (abs) {
       const sep = /^(zh|ja)/.test(L) ? "" : " ";
       swap(abs, $$(":scope > span", abs).map((sp, i) => `<span class="${sp.className}">${tr.sents[i] != null ? hi(tr.sents[i]) : sp.innerHTML}</span>`).join(sep));
@@ -742,7 +744,7 @@
       let t = "";
       if (sel && !sel.isCollapsed && sel.rangeCount) {   // without our own labels (问题 / 方法 / 结果 …)
         const frag = sel.getRangeAt(0).cloneContents();
-        for (const x of frag.querySelectorAll(".rh, .lbl, .w-lb, .tr-btn")) x.textContent = "";
+        for (const x of frag.querySelectorAll(".rh, .lbl, .w-lb, .tr-btn, .jhy")) x.textContent = "";
         t = frag.textContent.replace(/­/g, "").replace(/\s+/g, " ").trim();
       }
       const node = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
@@ -805,6 +807,7 @@
     $("#sheet-content .sheet-fig")?.addEventListener("click", (e) => openViewer(e.currentTarget.dataset.zoom));
     $("#sheet-content")._orig = null;
     $("#sheet-content .sheet-tr").addEventListener("click", (e) => translateSheet(c, e.currentTarget));
+    window.psJustify?.apply($("#sheet-content .abs"));
   }
 
   function openNote(c, btn) {

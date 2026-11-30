@@ -320,7 +320,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 .legend .lg-m { background: var(--red-soft); color: var(--red); }
 .legend .lg-r { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .legend em { font-weight: 400; color: var(--muted); font-size: 11.5px; }
-.sheet .abs::first-letter { font-size: 3.1em; float: left; line-height: .85; margin: 4px 6px 0 0; color: var(--red); font-weight: 600; }
+.sheet .abs:not(.kp)::first-letter, .sheet .abs .dropcap { font-size: 3.1em; float: left; line-height: .85; margin: 4px 6px 0 0; color: var(--red); font-weight: 600; }
+/* phones: justify.js picks the line breaks for the whole paragraph (see there); each line is one block */
+.abs.kp .jl { display: block; white-space: nowrap; text-align: justify; text-align-last: justify; }
+.abs.kp .jl.last { text-align-last: auto; }
+.abs.kp .jhy { -webkit-user-select: none; user-select: none; }   /* a break hyphen is not part of the copied text */
 .sheet .meta-line { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
 .sheet .authors-all { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
 .sheet .links { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
@@ -580,8 +584,8 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .ts-steps .btn.small { margin: 0 6px 4px 0; }
 .ts-msg:empty { display: none; }
 
-/* phones: a narrow column cannot be justified evenly (5–6 English words a line leave big, uneven gaps between
-   words), so text is set ragged-right there; tablets and computers keep the justified column */
+/* phones: the browser's line-by-line justification leaves big, uneven gaps in a 5–6-word line, so the feed
+   cards are set ragged-right there; close reading stays justified with better line breaks (justify.js) */
 @media (max-width: 600px) {
-  .g-row, .tldr, .rest, .sheet .abs { text-align: left; text-justify: auto; }
+  .g-row, .tldr, .rest { text-align: left; text-justify: auto; }
 }
