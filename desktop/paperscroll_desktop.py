@@ -94,7 +94,8 @@ def ping(port: int) -> dict | None:
 def port_free(host: str, port: int) -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if sys.platform != "win32":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((host, port))
         return True
     except OSError:
@@ -243,7 +244,6 @@ class NativeWindow:
         import webview
         self.port, self.quitting, self.hinted, self.minimized = port, False, False, False
         self.on_hide = None
-        self.on_quit = None
         self.has_tray = True
         self.api = DesktopApi()
         self.win = webview.create_window(APP, local_url(port), js_api=self.api, width=1180, height=900,
@@ -256,11 +256,7 @@ class NativeWindow:
         self.win.events.maximized += lambda: setattr(self, "minimized", False)
 
     def _closing(self):
-        # Cocoa also calls this hook for the native Quit action.
-        if sys.platform == "darwin" and not self.quitting and self.on_quit:
-            self.on_quit()
-            return True
-        if self.quitting or not self.has_tray:   # without a tray icon there is no way back: closing quits
+        if self.quitting or (not self.has_tray and sys.platform != "darwin"):
             return True
         threading.Thread(target=self.win.hide, daemon=True).start()
         if not self.hinted and self.on_hide:
@@ -279,8 +275,28 @@ class NativeWindow:
         self.quitting = True
         self.win.destroy()
 
-    def run(self) -> None:
+    def run(self, on_quit) -> None:
         import webview
+        if sys.platform == "darwin":
+            from AppKit import NSTerminateCancel
+            from webview.platforms.cocoa import BrowserView
+
+            window = self
+
+            class PaperScrollAppDelegate(BrowserView.AppDelegate):
+                def applicationShouldTerminate_(self, app):
+                    # Defer AppKit termination while our shutdown handler stops the shared event loop.
+                    on_quit()
+                    return NSTerminateCancel
+
+                def applicationShouldHandleReopen_hasVisibleWindows_(self, app, has_visible_windows):
+                    if not has_visible_windows and not window.quitting:
+                        window.show()
+                    return True
+
+            # pywebview creates its application delegate when it opens the first Cocoa window.
+            BrowserView.AppDelegate = PaperScrollAppDelegate
+
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         ico = BASE / "desktop" / ("icon.ico" if sys.platform == "win32" else "icon.png")
@@ -579,7 +595,6 @@ def main() -> None:
                 if icon:
                     icon.stop()
                 window.quit()
-        window.on_quit = quit_
         window.api._on_update_started = lambda: threading.Timer(1.5, quit_).start()
         try:   # no tray on some Linux desktops (or an X11 tray that fails): closing the window then quits
             icon = make_tray(show, quit_, update_started=lambda: threading.Timer(0.5, quit_).start())
@@ -589,7 +604,7 @@ def main() -> None:
             log.exception("tray unavailable")
             window.has_tray = False
             icon = None
-        window.run()   # blocks until the window is destroyed (tray → 退出, or closing it when there is no tray)
+        window.run(quit_)
         try:
             if icon:
                 icon.stop()

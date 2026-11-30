@@ -78,8 +78,8 @@ hand on macOS yet; please report problems.
   The window uses Qt WebEngine (bundled). The tray icon needs a desktop with a system tray (KDE, Xfce, Cinnamon;
   GNOME needs the AppIndicator extension); without one, closing the window quits PaperScroll.
 - **macOS** (Apple silicon): `PaperScroll-<version>-macos.zip`, unzip and drag *PaperScroll.app* to Applications.
-  The app is not notarised: the first time, right-click → *Open*. Closing the window or choosing *退出*
-  stops the background server. Paired phones can reconnect when you reopen PaperScroll.
+  The app is not notarised: the first time, right-click → *Open*. The red close button hides the window and
+  keeps paired phones connected. Press ⌘Q or choose Quit from the Dock or menu bar icon to stop the background server.
 
 Build yourself: `bash desktop/build.sh` (needs uv). Or run from source:
 
