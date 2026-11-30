@@ -69,6 +69,7 @@ def init() -> None:
         if col not in cols:
             con.execute(f"ALTER TABLE papers ADD COLUMN {col} {typ}")
     con.execute("CREATE INDEX IF NOT EXISTS papers_oa ON papers(oa_at)")   # status counts without scanning blobs
+    con.execute("CREATE INDEX IF NOT EXISTS papers_cats ON papers(categories, id)")   # feed: categories without the blobs
     ecols = {r["name"] for r in con.execute("PRAGMA table_info(events)")}
     if "eid" not in ecols:   # client event id: a resent event is stored once
         con.execute("ALTER TABLE events ADD COLUMN eid TEXT")

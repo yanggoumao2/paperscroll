@@ -22,6 +22,21 @@
 
   let cur = null, doc = null, io = null, mode = "html", saveT = 0;
 
+  // KaTeX (formulas) is 300 KB: fetched the first time a paper is opened, not with every start of the app
+  let katexP = null;
+  function loadKatex() {
+    if (window.katex) return Promise.resolve();
+    if (!katexP) katexP = new Promise((done) => {
+      const v = window.PS_V && !/^__/.test(window.PS_V) ? "?v=" + window.PS_V : "";
+      const l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = abs("/vendor/katex/katex.min.css") + v; document.head.appendChild(l);
+      const sc = document.createElement("script");
+      sc.src = abs("/vendor/katex/katex.min.js") + v; sc.onload = done; sc.onerror = () => { katexP = null; done(); };
+      document.head.appendChild(sc);
+    });
+    return katexP;
+  }
+
   // ---------------------------------------------------------------- open / close
   async function open(c, want) {
     cur = c; mode = want || "html";
@@ -32,6 +47,7 @@
     scroller.scrollTop = 0;
     if (mode === "pdf") return openPdf(c);
     let d;
+    const kp = loadKatex();   // in parallel with the text
     try { d = await api(`/api/fulltext/${c.id}`, { timeout: 90000 }); }
     catch (e) {
       if (cur !== c) return;
@@ -50,6 +66,8 @@
         <button class="rd-btn" data-open-page>在浏览器打开原文</button></div>`;
       return;
     }
+    await kp;
+    if (cur !== c) return;
     render(c, d);
   }
   function close() {

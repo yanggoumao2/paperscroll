@@ -2,6 +2,21 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.5.1 — 2026-11-30
+
+- Starting the app no longer shows an empty page: a start-up screen appears as soon as the page arrives and says
+  what is happening; if the computer is slow it says why it may be, and after 15 s offers to reconnect. The feed
+  shows its loading card at once, with the same kind of hints.
+- Faster start, measured on a slow link (300 ms round trip, 1.5 Mbit/s, like a Tailscale relay): first thing on
+  screen 2.3 s → 0.4 s; first paper 24.6 s → 7.9 s after an update and 13.7 s → 3.0 s on a normal start;
+  814 KB → 255 KB transferred after an update, 14 KB on a normal start. How: the computer compresses pages,
+  scripts and data (gzip); scripts and styles carry the UI version and are kept by the phone until the next
+  update; the formula library loads only when a full text is opened; profile and first papers are asked for at
+  the same time; choosing papers no longer scans every paper's categories (1.5 s per batch, up to 15 s after
+  the computer starts); a batch waits at most 1.5 s for new pictures (they appear when ready).
+- Figures: pinch with two fingers to zoom, drag with one finger, double tap to zoom in or back out, tap beside
+  the figure to close (mouse wheel zooms on computers).
+
 ## 0.5.0 — 2026-11-30
 
 - More sources besides arXiv: **bioRxiv** and **medRxiv** preprints by subject (official bioRxiv API), and the

@@ -15,10 +15,54 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PaperScroll">
 <meta name="format-detection" content="telephone=no">
-<link rel="stylesheet" href="vendor/katex/katex.min.css">
-<link rel="stylesheet" href="style.css">
+<!-- start-up screen: styled inline so it shows the moment this page arrives, before the stylesheet and scripts
+     (on a slow Tailscale relay those take a while, and the phone used to show an empty page meanwhile) -->
+<style>
+  #boot-splash { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; text-align: center;
+    background: #F3EEE4; color: #1C1A16; font-family: Georgia, "Noto Serif CJK SC", serif; transition: opacity .25s; }
+  #boot-splash.gone { opacity: 0; pointer-events: none; }
+  #boot-splash .bs-t { font-size: 36px; font-weight: 600; letter-spacing: -.01em; }
+  #boot-splash .bs-t i { color: #C23B22; font-weight: 400; }
+  #boot-splash .bs-bar { width: 140px; height: 2px; background: rgba(127,127,127,.22); overflow: hidden; }
+  #boot-splash .bs-bar i { display: block; width: 40%; height: 100%; background: #C23B22; animation: bsrun 1.1s ease-in-out infinite; }
+  @keyframes bsrun { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+  #boot-splash .bs-msg { font: 15px/1.5 sans-serif; color: #5b554b; min-height: 1.5em; }
+  #boot-splash .bs-help { display: none; max-width: 320px; font: 13px/1.65 sans-serif; color: #857D70; }
+  #boot-splash.slow .bs-help { display: block; }
+  #boot-splash button { display: none; font: 600 15px sans-serif; padding: 11px 22px; border: 1px solid #1C1A16; border-radius: 3px;
+    background: transparent; color: inherit; }
+  #boot-splash.stuck button { display: inline-block; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="paper"]) #boot-splash { background: #15130F; color: #EFE8DA; }
+    :root:not([data-theme="paper"]) #boot-splash .bs-msg { color: #CFC6B5; }
+    :root:not([data-theme="paper"]) #boot-splash button { border-color: #EFE8DA; }
+  }
+</style>
+<script>window.PS_V = "__PS_V__";</script>
 </head>
 <body>
+<div id="boot-splash" role="status" aria-live="polite">
+  <div class="bs-t">Paper<i>Scroll</i></div>
+  <div class="bs-bar"><i></i></div>
+  <div class="bs-msg">已连上电脑，正在加载…</div>
+  <div class="bs-help">电脑响应有点慢。电脑刚开机、PaperScroll 刚启动或正在同步论文时会慢一些；不在同一个 Wi-Fi、经 Tailscale 中转时也会慢。</div>
+  <button type="button" onclick="location.reload()">重新连接</button>
+</div>
+<script>
+  (function () {   // what is happening, and what to do if it takes long
+    var el = document.getElementById("boot-splash"), msg = el.querySelector(".bs-msg");
+    window.psSplash = function (text) { if (text) msg.textContent = text; };
+    window.psSplashDone = function () { clearTimeout(t1); clearTimeout(t2); el.classList.add("gone"); setTimeout(function () { el.remove(); }, 300); };
+    var t1 = setTimeout(function () { el.classList.add("slow"); }, 5000);
+    var t2 = setTimeout(function () {
+      el.classList.add("stuck");
+      msg.textContent = "还在等电脑回应…";
+      el.querySelector(".bs-help").textContent = "确认电脑开着、PaperScroll 在运行（托盘里有图标）。不在同一个 Wi-Fi 时，手机上的 Tailscale 要保持连接。也可以点下面重新连接。";
+    }, 15000);
+  })();
+</script>
+<link rel="stylesheet" href="style.css">
 <div id="app">
   <!-- ============ FEED ============ -->
   <main id="view-feed" class="view active">
@@ -192,7 +236,7 @@
     <nav class="rd-toc hidden"><div class="rd-toclist"></div></nav>
     <div class="rd-pop hidden"></div>
   </div>
-  <div id="viewer" class="viewer hidden"><div class="viewer-scroll"><img alt=""></div><div class="viewer-hint">点按放大 · 返回关闭</div></div>
+  <div id="viewer" class="viewer hidden"><div class="viewer-scroll"><img alt=""></div><div class="viewer-hint">双指缩放 · 双击放大 · 点空白处关闭</div></div>
   <div id="toast" class="toast hidden" role="status"></div>
 </div>
 <script src="vendor/qrcode.js" defer></script>
@@ -201,7 +245,6 @@
 <script src="vendor/hyphen-en-us.js"></script>
 <script src="justify.js"></script>
 <script src="app.js"></script>
-<script src="vendor/katex/katex.min.js" defer></script>
 <script src="reader.js"></script>
 </body>
 </html>

@@ -335,10 +335,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 .sheet .links button.primary { background: var(--ink); color: var(--paper); }
 
 .viewer { position: absolute; inset: 0; z-index: 60; background: rgba(12,10,8,.94); animation: fade .2s; }
-.viewer-scroll { position: absolute; inset: 0; overflow: auto; display: flex; align-items: center; justify-content: center; }
-.viewer img { max-width: 100%; max-height: 100%; background: #fff; transition: max-width .25s var(--ease); }
-.viewer.zoom .viewer-scroll { display: block; }
-.viewer.zoom img { max-width: none; max-height: none; width: 250%; }
+.viewer-scroll { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.viewer img { position: absolute; left: 0; top: 0; max-width: none; background: #fff; transform-origin: 0 0; will-change: transform;
+  -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.viewer.zoom .viewer-hint { opacity: 0; }
 .viewer-hint { position: absolute; bottom: calc(16px + var(--safe-b)); left: 0; right: 0; text-align: center; color: #bbb; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; }
 
 .toast { position: absolute; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + 22px); transform: translateX(-50%);
@@ -695,3 +695,10 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rd-body figure.other figcaption { margin: 0 0 .3em; }
 .rd-body .eq > .eqf.wide { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
 .rd-body sup, .rd-body sub, .rd-pop sup, .rd-pop sub { line-height: 0; }   /* superscript citations do not open up the line */
+/* the first loading card says what is happening (app.js waitHints) */
+.card.skeleton { position: relative; }
+.sk-msg { position: absolute; left: 18px; right: 18px; top: 46%; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  text-align: center; z-index: 1; }
+.sk-msg .sk-t { font-family: var(--serif); font-size: 18px; color: var(--ink); background: var(--paper); padding: 2px 10px; }
+.sk-msg .sk-help { font-family: var(--sans); font-size: 13px; line-height: 1.6; color: var(--muted); background: var(--paper); padding: 0 8px; }
+.sk-msg .sk-help:empty { display: none; }

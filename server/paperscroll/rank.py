@@ -122,20 +122,31 @@ def feed(n: int = 6, window_days: int = 90, pin: str | None = None, version: str
     return _feed_v1(n, window_days, pin)
 
 
+_OUTSIDE: dict = {"key": None, "ids": frozenset()}
+
+
 def _outside_categories(con) -> set[str]:
     """Papers from categories the user no longer follows (they stay in the library until they age out, but are
-    not recommended). Liked / saved / annotated papers are kept regardless."""
+    not recommended). Liked / saved / annotated papers are kept regardless.
+
+    Scanning 70,000 papers' categories took 1.5 s per feed (and 15 s with a cold disk, since every row also holds
+    an embedding): the covering index papers_cats lets SQLite read categories alone, and the result is kept until
+    the followed categories or the library change."""
     cats = set(config.load().get("categories") or [])
     if not cats:
         return set()
+    stamp = con.execute("SELECT MAX(rid) AS m, COUNT(*) AS n FROM papers").fetchone()
+    key = (tuple(sorted(cats)), stamp["m"], stamp["n"])
+    if _OUTSIDE["key"] != key:
+        out = set()
+        for r in con.execute("SELECT id, categories FROM papers INDEXED BY papers_cats"):
+            pc = (r["categories"] or "").split()
+            if not any(c in cats or c.split(".")[0] in cats for c in pc):
+                out.add(r["id"])
+        _OUTSIDE.update(key=key, ids=frozenset(out))
     keep = {r["id"] for r in con.execute(
         "SELECT id FROM interactions WHERE liked=1 OR saved=1 OR (comment IS NOT NULL AND comment!='')")}
-    out = set()
-    for r in con.execute("SELECT id, categories FROM papers"):
-        pc = (r["categories"] or "").split()
-        if r["id"] not in keep and not any(c in cats or c.split(".")[0] in cats for c in pc):
-            out.add(r["id"])
-    return out
+    return set(_OUTSIDE["ids"]) - keep
 
 
 def _excluded() -> set[str]:

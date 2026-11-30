@@ -235,9 +235,11 @@
       </div>`;
   }
 
-  function skeletonHTML() {
+  function skeletonHTML(first) {
     return `<article class="card skeleton">
       <div class="folio"><span class="no">No.····</span><span class="grow"></span></div>
+      ${first ? `<div class="sk-msg" role="status"><span class="sk-t">正在从电脑取今天的论文…</span><span class="sk-help"></span>
+        <button class="btn ghost small hidden" id="sk-retry">再试一次</button></div>` : ""}
       <div class="sk" style="height:34%;margin-top:4px"></div>
       <div class="sk" style="height:30px;width:92%"></div><div class="sk" style="height:30px;width:70%"></div>
       <div class="sk" style="height:15px;width:96%;margin-top:6px"></div><div class="sk" style="height:15px;width:88%"></div>
@@ -439,10 +441,11 @@
   async function loadMore() {
     if (state.loading) return;
     state.loading = true;
-    if (!state.cards.length) feedEl.innerHTML = skeletonHTML();
+    if (!state.cards.length) { feedEl.innerHTML = skeletonHTML(true); waitHints(); }
     else if (!$(".card.skeleton", feedEl)) feedEl.insertAdjacentHTML("beforeend", skeletonHTML());   // visible "loading next" page at the end
     try {
-      const r = await api("/api/feed", { method: "POST", body: { n: 6, pin: state.pin }, timeout: 40000 });
+      const pre = state.prefetch; state.prefetch = null;   // started at boot, in parallel with the profile
+      const r = await (pre || api("/api/feed", { method: "POST", body: { n: 6, pin: state.pin }, timeout: 40000 }));
       state.pin = null;
       if (state.offline) { state.offline = false; $(".offline-bar")?.remove(); }
       if (!r.cards.length && !state.cards.length) {
@@ -473,7 +476,22 @@
       } else {
         toast("加载失败：" + e.message);
       }
-    } finally { state.loading = false; }
+    } finally { state.loading = false; clearTimeout(waitHints.t1); clearTimeout(waitHints.t2); }
+  }
+  // the first batch can take a while (computer just started, a sync running, a slow Tailscale relay): say so
+  function waitHints() {
+    clearTimeout(waitHints.t1); clearTimeout(waitHints.t2);
+    waitHints.t1 = setTimeout(() => {
+      const h = $(".sk-help", feedEl); if (!h) return;
+      h.textContent = "电脑正在挑选，稍等。电脑刚启动、正在同步或经 Tailscale 中转时，第一批会慢一些。";
+    }, 6000);
+    waitHints.t2 = setTimeout(() => {
+      const t = $(".sk-t", feedEl), h = $(".sk-help", feedEl), b = $("#sk-retry"); if (!t) return;
+      t.textContent = "电脑还没回应";
+      h.textContent = "确认电脑开着、PaperScroll 在运行；不在同一个 Wi-Fi 时手机的 Tailscale 要保持连接。";
+      b.classList.remove("hidden");
+      b.onclick = () => location.reload();
+    }, 20000);
   }
 
   // dwell tracking → view / skip events; reveal animation; prefetch when near the end
@@ -832,16 +850,89 @@
     };
   }
 
-  const viewer = $("#viewer");
+  // ---------------------------------------------------------------- figure viewer: pinch, drag, double tap
+  // The page itself cannot be zoomed (the app's layout depends on it), so the viewer does its own gestures:
+  // two fingers zoom around the point between them, one finger drags a zoomed figure, a double tap zooms in
+  // or back out where it lands, a tap beside the figure (or the back button) closes. Mouse wheel zooms too.
+  const viewer = $("#viewer"), stage = $(".viewer-scroll", viewer), vimg = $("img", viewer);
+  const V = { z: 1, tx: 0, ty: 0, bw: 0, bh: 0, ox: 0, oy: 0, ptrs: new Map(), pinch: null, pan: null, lastTap: 0, tapT: 0 };
+  function vLayout() {   // the figure fitted to the screen at zoom 1
+    const W = stage.clientWidth, H = stage.clientHeight, iw = vimg.naturalWidth || 1, ih = vimg.naturalHeight || 1;
+    const fit = Math.min(W / iw, H / ih);
+    V.bw = iw * fit; V.bh = ih * fit; V.ox = (W - V.bw) / 2; V.oy = (H - V.bh) / 2;
+    vimg.style.width = V.bw + "px"; vimg.style.height = V.bh + "px";
+  }
+  function vApply(animate) {
+    const W = stage.clientWidth, H = stage.clientHeight, w = V.bw * V.z, h = V.bh * V.z;
+    // keep the figure on screen: centred while smaller than the screen, edges never pulled inside otherwise
+    let left = V.ox + V.tx, top = V.oy + V.ty;
+    left = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, left));
+    top = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, top));
+    V.tx = left - V.ox; V.ty = top - V.oy;
+    vimg.style.transition = animate ? "transform .22s var(--ease)" : "none";
+    vimg.style.transform = `translate(${left}px, ${top}px) scale(${V.z})`;
+    viewer.classList.toggle("zoom", V.z > 1.01);
+  }
+  function vZoomAt(z, px, py, animate) {   // zoom to z keeping the point under (px, py) where it is
+    z = Math.max(1, Math.min(6, z));
+    const r = stage.getBoundingClientRect(), x = px - r.left, y = py - r.top;
+    const cx = (x - V.ox - V.tx) / V.z, cy = (y - V.oy - V.ty) / V.z;
+    V.z = z; V.tx = x - V.ox - cx * z; V.ty = y - V.oy - cy * z;
+    vApply(animate);
+  }
   function openViewer(src) {
     if (!src) return;
-    $("img", viewer).src = src;
+    Object.assign(V, { z: 1, tx: 0, ty: 0, pinch: null, pan: null });
+    V.ptrs.clear();
+    vimg.style.transform = ""; vimg.style.width = vimg.style.height = "";
+    vimg.onload = () => { vLayout(); vApply(false); };
+    vimg.onerror = () => { viewer.classList.add("hidden"); toast("图片加载失败"); };
+    vimg.src = src;
     viewer.classList.remove("hidden", "zoom");
+    if (vimg.complete && vimg.naturalWidth) { vLayout(); vApply(false); }
   }
-  viewer.addEventListener("click", (e) => {
-    if (e.target.tagName === "IMG") viewer.classList.toggle("zoom");
-    else viewer.classList.add("hidden");
+  const vInside = (x, y) => { const b = vimg.getBoundingClientRect(); return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; };
+  stage.addEventListener("pointerdown", (e) => {
+    stage.setPointerCapture(e.pointerId);
+    V.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: Date.now() });
+    if (V.ptrs.size === 2) {
+      const [a, b] = [...V.ptrs.values()];
+      V.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: V.z }; V.pan = null;
+    } else if (V.ptrs.size === 1) V.pan = { x: e.clientX, y: e.clientY, tx: V.tx, ty: V.ty };
   });
+  stage.addEventListener("pointermove", (e) => {
+    const p = V.ptrs.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (V.pinch && V.ptrs.size >= 2) {
+      const [a, b] = [...V.ptrs.values()];
+      vZoomAt(V.pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / V.pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2, false);
+    } else if (V.pan && V.z > 1.01) {
+      V.tx = V.pan.tx + (e.clientX - V.pan.x); V.ty = V.pan.ty + (e.clientY - V.pan.y);
+      vApply(false);
+    }
+  });
+  const vUp = (e) => {
+    const p = V.ptrs.get(e.pointerId); if (!p) return;
+    V.ptrs.delete(e.pointerId);
+    if (V.ptrs.size < 2) V.pinch = null;
+    if (V.ptrs.size === 1) { const q = [...V.ptrs.values()][0]; V.pan = { x: q.x, y: q.y, tx: V.tx, ty: V.ty }; return; }   // pinch -> drag
+    V.pan = null;
+    const moved = Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 10, quick = Date.now() - p.t0 < 350;
+    if (e.type === "pointercancel" || moved || !quick) return;
+    const now = Date.now();
+    if (now - V.lastTap < 300) {   // double tap: zoom in where it landed, or back to the whole figure
+      clearTimeout(V.tapT); V.lastTap = 0;
+      if (V.z > 1.01) { V.z = 1; V.tx = V.ty = 0; vApply(true); } else vZoomAt(2.5, e.clientX, e.clientY, true);
+      return;
+    }
+    V.lastTap = now;
+    const x = e.clientX, y = e.clientY;
+    V.tapT = setTimeout(() => { if (!vInside(x, y) && V.z <= 1.01) viewer.classList.add("hidden"); }, 300);   // tap beside it: close
+  };
+  stage.addEventListener("pointerup", vUp);
+  stage.addEventListener("pointercancel", vUp);
+  stage.addEventListener("wheel", (e) => { e.preventDefault(); vZoomAt(V.z * Math.exp(-e.deltaY / 300), e.clientX, e.clientY, false); }, { passive: false });
+  addEventListener("resize", () => { if (!viewer.classList.contains("hidden")) { vLayout(); vApply(false); } });
 
   async function share(c) {
     try {
@@ -1285,9 +1376,16 @@
     applyReading();
     renderCount(false);
     state.pin = new URLSearchParams(location.search).get("p");
+    // the page is up: the start-up screen gives way to the feed's own loading card; the first batch is asked
+    // for right away, together with the profile, instead of one after the other
+    window.psSplashDone?.();
+    feedEl.innerHTML = skeletonHTML(true); waitHints();
+    state.prefetch = api("/api/feed", { method: "POST", body: { n: 6, pin: state.pin }, timeout: 40000 });
+    state.prefetch.catch(() => {});   // handled where it is used
     let profile = null;
     try { profile = await api("/api/profile", { timeout: 10000 }); } catch { /* offline: fall through to cached feed */ }
     if (profile && !profile.topic) {
+      state.prefetch = null; feedEl.innerHTML = "";
       renderPrefs($("#o-prefs"), profile.prefs);
       const FIELDS = window.ARXIV_FIELDS || [];
       const picked = new Set();

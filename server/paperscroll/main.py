@@ -9,6 +9,7 @@ import logging
 import mimetypes
 import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlencode
@@ -51,17 +52,63 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 # ------------------------------------------------------------------ status / config
 
+_WV = {"at": 0.0, "v": "0"}
+
+
 def web_version() -> str:
-    """Changes whenever any UI file changes; the app compares it to offer a reload."""
-    m = max((p.stat().st_mtime for p in config.WEB.rglob("*") if p.is_file() and "download" not in p.parts), default=0)
-    return str(int(m))
+    """Changes whenever any UI file changes; the app compares it to offer a reload. (Walking the folder on every
+    page load is slow on Windows, so the answer is reused for a few seconds.)"""
+    now = time.time()
+    if now - _WV["at"] > 5:
+        m = max((p.stat().st_mtime for p in config.WEB.rglob("*") if p.is_file() and "download" not in p.parts), default=0)
+        _WV.update(at=now, v=str(int(m)))
+    return _WV["v"]
+
+
+# The page names its scripts and stylesheets with ?v=<UI version>: the phone keeps them for good and asks again
+# only after an update. Before, every start re-asked the computer about every file (one round trip each, slow
+# over a Tailscale relay).
+_ASSET = re.compile(r'((?:src|href)=")((?!https?:|/|data:|#)[^"?]+\.(?:js|css))"')
+_INDEX = {"v": None, "html": ""}
+
+
+def _index_html() -> str:
+    v = web_version()
+    if _INDEX["v"] != v:
+        html = (config.WEB / "index.html").read_text("utf-8")
+        html = _ASSET.sub(lambda m: f'{m.group(1)}{m.group(2)}?v={v}"', html).replace("__PS_V__", v)
+        _INDEX.update(v=v, html=html)
+    return _INDEX["html"]
+
+
+class _TextGZip:
+    """gzip for text (pages, scripts, styles, JSON): about a quarter of the bytes. Pictures, fonts, PDFs and the
+    APK are already compressed and pass through untouched."""
+    SKIP = ("/api/img/", "/api/ft/img/", "/api/ft/pdf/", "/fonts/", "/download/")
+
+    def __init__(self, app):
+        from starlette.middleware.gzip import GZipMiddleware
+        self.app, self.gz = app, GZipMiddleware(app, minimum_size=1024, compresslevel=6)
+
+    async def __call__(self, scope, receive, send):
+        p = scope.get("path", "") if scope["type"] == "http" else ""
+        if scope["type"] == "http" and not p.startswith(self.SKIP) and not p.endswith((".png", ".jpg", ".webp", ".woff2", ".pdf", ".apk", ".ico")):
+            return await self.gz(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(_TextGZip)
 
 
 @app.middleware("http")
 async def no_stale_ui(request, call_next):
     resp = await call_next(request)
     path = request.url.path
-    if not path.startswith("/api/") and not path.startswith("/download/") and not path.startswith("/fonts/") and not path.startswith("/vendor/"):
+    if request.query_params.get("v") and path.endswith((".js", ".css", ".mjs")) and resp.status_code == 200:
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"   # versioned by the page
+    elif path.startswith("/fonts/"):
+        resp.headers["Cache-Control"] = "public, max-age=2592000"
+    elif not path.startswith("/api/") and not path.startswith("/download/") and not path.startswith("/vendor/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -259,7 +306,7 @@ async def feed(f: FeedIn):
     ids, exp, why = rank.feed(max(1, min(20, f.n)), int(cfg["window_days"]), f.pin, cfg.get("recommender", "v2"))
     task = asyncio.ensure_future(figures.ensure(ids))
     try:   # wait briefly for figures/affiliations; the rest is fetched lazily by /api/img
-        await asyncio.wait_for(asyncio.shield(task), 5)
+        await asyncio.wait_for(asyncio.shield(task), 1.5)   # the card shows the picture whenever it arrives
     except asyncio.TimeoutError:
         pass
     cards = rank.cards_for(ids)
@@ -512,7 +559,8 @@ def share(pid: str):
 
 @app.get("/")
 def index():
-    return FileResponse(config.WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(_index_html(), headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/", StaticFiles(directory=config.WEB), name="web")
