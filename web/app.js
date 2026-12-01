@@ -1392,6 +1392,7 @@
   const CONFS = new Set((window.ARXIV_CATS || []).flatMap((g) => g.items.filter(([, en]) => en === "Conference").map(([k]) => k)));
   // journals and conferences added by search (OpenAlex): name and type, sent along when the library is saved
   let venueMeta = {};
+  let venueFields = null;   // OpenAlex fields and subfields, for the venue suggestions (read once)
   function learnVenues(map) {
     for (const [k, v] of Object.entries(map || {})) { CAT_NAMES[k] = v.name; if (v.type === "conference") CONFS.add(k); }
   }
@@ -1409,6 +1410,9 @@
       <p class="hint">arXiv 类目、bioRxiv / medRxiv 学科、各领域的顶级会议和期刊都在这里。勾选想看的，点「完成」后再点论文库里的「保存」开始同步。选得越多，同步越慢、占用空间越大。</p>
       <div class="cp-label">按研究方向一键添加</div>
       <div class="ob-fields cp-fields">${FIELDS.map((f, i) => `<button data-f="${i}">${esc(f.name)}</button>`).join("")}</div>
+      <div class="cp-label">按学科推荐会议和期刊（OpenAlex 近三年统计）</div>
+      <div class="cp-sf"><select id="cp-field" aria-label="学科大类"><option value="">选择学科大类…</option></select><select id="cp-sub" aria-label="细分领域" disabled><option value="">再选细分领域…</option></select></div>
+      <div id="cp-sres" class="cat-picker"></div>
       <div class="cp-label">搜索任意期刊或会议（OpenAlex）</div>
       <div class="cp-venue"><input id="cp-vq" placeholder="输入名称，例如 IEEE Transactions on Geoscience / SIGMOD" autocomplete="off"><button class="btn ghost small" id="cp-vgo">搜索</button></div>
       <div id="cp-vres" class="cat-picker"></div>
@@ -1455,7 +1459,27 @@
       if (e.target.checked) { if (!cats.includes(k)) cats.push(k); } else cats = cats.filter((x) => x !== k);
       $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
     });
-    // any journal or conference in OpenAlex: the most active first, with its CCF / CORE level when ranked
+    // a journal or conference from OpenAlex as a row to tick, with its CCF / CORE level when ranked
+    const venueRow = (v, i, note) => {
+      const k = "journal." + v.id, tier = [v.ccf && "CCF-" + v.ccf, v.core && "CORE " + v.core].filter(Boolean).join(" · ");
+      return `<label class="cp-item"><input type="checkbox" data-v="${i}" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}>` +
+        `<code>${v.type === "conference" ? "会议" : "期刊"}</code><span class="zh">${esc(v.short && v.short !== v.name ? `${v.short} · ${v.name}` : v.name)}</span>` +
+        `<span class="en">${esc([v.publisher, note(v), tier, v.oa ? "开放获取" : ""].filter(Boolean).join(" · "))}</span></label>`;
+    };
+    const follow = (v, on) => {
+      const k = "journal." + v.id;
+      if (on) {
+        if (!cats.includes(k)) cats.push(k);
+        venueMeta[v.id] = { name: v.short || v.name, type: v.type };
+        learnVenues({ [k]: { name: v.short || v.name, type: v.type } });
+      } else cats = cats.filter((x) => x !== k);
+    };
+    const onTick = (list) => (e) => {
+      const v = list()[+e.target.dataset.v]; if (!v) return;
+      follow(v, e.target.checked);
+      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
+    };
+    // any journal or conference in OpenAlex: the most active first
     const vres = $("#cp-vres");
     let found = [];
     const vsearch = async () => {
@@ -1463,25 +1487,41 @@
       vres.innerHTML = `<p class="empty">搜索中…</p>`;
       try { found = (await api("/api/venues/search?q=" + encodeURIComponent(q), { timeout: 30000 })).items; }
       catch (err) { vres.innerHTML = `<p class="empty">搜索失败：${esc(err.message)}</p>`; return; }
-      vres.innerHTML = found.length ? found.map((v, i) => {
-        const k = "journal." + v.id, tier = [v.ccf && "CCF-" + v.ccf, v.core && "CORE " + v.core].filter(Boolean).join(" · ");
-        return `<label class="cp-item"><input type="checkbox" data-v="${i}" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}>` +
-          `<code>${v.type === "conference" ? "会议" : "期刊"}</code><span class="zh">${esc(v.name)}</span>` +
-          `<span class="en">${esc([v.publisher, `近两年 ${v.recent} 篇`, tier, v.oa ? "开放获取" : ""].filter(Boolean).join(" · "))}</span></label>`;
-      }).join("") : `<p class="empty">OpenAlex 里没有找到</p>`;
+      vres.innerHTML = found.length ? found.map((v, i) => venueRow(v, i, (x) => `近两年 ${x.recent} 篇`)).join("") : `<p class="empty">OpenAlex 里没有找到</p>`;
     };
     $("#cp-vgo").addEventListener("click", vsearch);
     $("#cp-vq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); vsearch(); } });
-    vres.addEventListener("change", (e) => {
-      const v = found[+e.target.dataset.v]; if (!v) return;
-      const k = "journal." + v.id;
-      if (e.target.checked) {
-        if (!cats.includes(k)) cats.push(k);
-        venueMeta[v.id] = { name: v.short || v.name, type: v.type };
-        learnVenues({ [k]: { name: v.short || v.name, type: v.type } });
-      } else cats = cats.filter((x) => x !== k);
-      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
+    vres.addEventListener("change", onTick(() => found));
+    // the leading venues of a research field (OpenAlex's 26 fields / 252 subfields): the first ones ticked at once
+    const SUGGEST_ON = 10;
+    const sres = $("#cp-sres"), fSel = $("#cp-field"), sSel = $("#cp-sub");
+    let suggested = [];
+    (async () => {
+      try { venueFields = venueFields || (await api("/api/venues/fields", { timeout: 20000 })).fields; }
+      catch { fSel.innerHTML = `<option value="">学科列表读取失败</option>`; return; }
+      fSel.insertAdjacentHTML("beforeend", venueFields.map((f, i) => `<option value="${i}">${esc(f.zh)} · ${esc(f.en)}</option>`).join(""));
+    })();
+    fSel.addEventListener("change", () => {
+      const f = venueFields && venueFields[+fSel.value];
+      sSel.disabled = !f; sres.innerHTML = "";
+      sSel.innerHTML = `<option value="">再选细分领域…</option>` + (f ? f.subfields.map((s) => `<option value="${s.id}">${esc(s.zh)} · ${esc(s.en)}</option>`).join("") : "");
     });
+    sSel.addEventListener("change", async () => {
+      const id = sSel.value; if (!id) { sres.innerHTML = ""; return; }
+      sres.innerHTML = `<p class="empty">正在统计这个领域的论文都发在哪里…（第一次约 10 秒）</p>`;
+      try { suggested = (await api("/api/venues/suggest?subfield=" + id, { timeout: 60000 })).items; }
+      catch (err) { sres.innerHTML = `<p class="empty">没能取到：${esc(err.message)}</p>`; return; }
+      if (sSel.value !== id) return;
+      let added = 0;
+      suggested.slice(0, SUGGEST_ON).forEach((v) => { if (!cats.includes("journal." + v.id)) { follow(v, true); added++; } });
+      sres.innerHTML = suggested.length
+        ? `<p class="hint">按该领域近三年被引论文所在的会议和期刊排序。前 ${SUGGEST_ON} 个已勾选，不需要的取消即可。</p>` +
+          suggested.map((v, i) => venueRow(v, i, (x) => `该领域近三年 ${x.in_field} 篇`)).join("")
+        : `<p class="empty">这个领域在 OpenAlex 里没有足够的数据</p>`;
+      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
+      if (added) toast(`已勾选 ${added} 个会议和期刊`);
+    });
+    sres.addEventListener("change", onTick(() => suggested));
     $("#cp-ok").addEventListener("click", () => { closeSheet(); renderCats(); toast("记得点「保存」开始同步"); });
   }
   $("#s-cat-pick").addEventListener("click", openCatPicker);

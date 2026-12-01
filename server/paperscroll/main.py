@@ -484,6 +484,25 @@ class ExplainIn(BaseModel):
     regen: bool = False
 
 
+@app.get("/api/venues/fields")
+def venues_fields():
+    """OpenAlex's fields and subfields (Chinese and English names), to pick research areas in the settings."""
+    from . import sources
+    return {"fields": sources.SUBFIELDS}
+
+
+@app.get("/api/venues/suggest")
+def venues_suggest(subfield: int):
+    """The leading journals and conferences of one subfield, best first (sources.suggest_venues)."""
+    from . import sources
+    try:
+        return {"items": sources.suggest_venues(subfield)}
+    except ValueError:
+        raise HTTPException(400, "unknown subfield")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"OpenAlex 暂时连不上：{e.__class__.__name__}")
+
+
 @app.get("/api/venues/search")
 def venues_search(q: str = ""):
     """Any journal or conference in OpenAlex, to follow it (one OpenAlex request)."""

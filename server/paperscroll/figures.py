@@ -135,14 +135,14 @@ def _safe(pid: str) -> str:
 
 
 def _stem(pid: str) -> str:
-    """Cache file name. A journal paper with an arXiv version gets its own name: the first-page picture made before
-    the arXiv version was known is not reused (housekeeping removes it)."""
+    """Cache file name. Journal papers get a new name whenever the way their picture is made changes, so the first
+    page made before is not reused (housekeeping removes it): .ax its arXiv version's figure, .pf Figure 1 cut out
+    of its PDF."""
     if ":" in pid:
         con = db.connect()
         row = con.execute("SELECT arxiv_id FROM papers WHERE id=?", (pid,)).fetchone()
         con.close()
-        if row and row["arxiv_id"]:
-            return _safe(pid) + ".ax"
+        return _safe(pid) + (".ax" if row and row["arxiv_id"] else ".pf")
     return _safe(pid)
 
 
@@ -164,6 +164,18 @@ def _render_first_page(data: bytes) -> bytes | None:
     except Exception as ex:
         log.info("pdf render failed: %r", ex)
         return None
+
+
+def _render_cover(data: bytes) -> tuple[bytes | None, bool]:
+    """(JPEG, is a figure): Figure 1 cut out of the PDF (pdffig), else page 1."""
+    try:
+        from . import pdffig
+        fig = pdffig.extract(data)
+        if fig:
+            return fig, True
+    except Exception as ex:
+        log.info("pdf figure failed: %r", ex)
+    return _render_first_page(data), False
 
 
 _POOL = None
@@ -194,7 +206,7 @@ def _watch_parent(parent: int) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
-def _render_isolated(data: bytes) -> bytes | None:
+def _render_isolated(data: bytes) -> tuple[bytes | None, bool] | None:
     """Render in a separate process, one PDF at a time. PDFium is not thread-safe (two renders at once crashed the
     whole app), and a broken PDF can crash it too: then only the helper process dies and the picture is skipped."""
     global _POOL
@@ -205,7 +217,7 @@ def _render_isolated(data: bytes) -> bytes | None:
             if _POOL is None:
                 import os
                 _POOL = ProcessPoolExecutor(max_workers=1, initializer=_watch_parent, initargs=(os.getpid(),))
-            return _POOL.submit(_render_first_page, data).result(timeout=90)
+            return _POOL.submit(_render_cover, data).result(timeout=90)
         except BrokenProcessPool:
             log.warning("PDF renderer crashed; picture skipped")
             _POOL = None
@@ -229,8 +241,8 @@ def _pdf_url(pid: str) -> str | None:
 
 
 async def _pdf_cover(pid: str) -> bytes | None:
-    """JPEG of the PDF's first page; b"" when there will never be one (no PDF, not a PDF, too large, unrenderable),
-    None when it may work later (network)."""
+    """JPEG of the PDF's Figure 1, or of its first page; b"" when there will never be one (no PDF, not a PDF, too
+    large, unrenderable), None when it may work later (network)."""
     url = _pdf_url(pid)
     if not url:
         return b""
@@ -246,7 +258,14 @@ async def _pdf_cover(pid: str) -> bytes | None:
         return None
     if not r.content.startswith(b"%PDF") or len(r.content) > PDF_MAX:
         return b""
-    return await asyncio.to_thread(_render_isolated, r.content) or b""
+    res = await asyncio.to_thread(_render_isolated, r.content)
+    if not res or not res[0]:
+        return b""
+    data, is_fig = res
+    if is_fig:   # the card shows it as a figure, not as a page
+        with db.writer() as w:
+            w.execute("UPDATE papers SET fig_state=1 WHERE id=? AND fig_state IN (0,2,3)", (pid,))
+    return data
 
 
 _making: dict[str, asyncio.Task] = {}   # pid -> the download in progress (the feed's warm-up and the phone share it)
@@ -277,7 +296,7 @@ def prune(keep_days: int = FIG_KEEP_DAYS, max_bytes: int = FIG_MAX) -> dict:
         except OSError:
             continue
         if f.is_file():
-            stem = f.stem[:-3] if f.stem.endswith(".ax") else f.stem   # _stem(): the arXiv-version picture
+            stem = f.stem[:-3] if f.stem.endswith((".ax", ".pf")) else f.stem   # _stem()
             files.append([f, st.st_mtime, st.st_size, stem in keep, stem])
     removed = freed = 0
     for item in files:

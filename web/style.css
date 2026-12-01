@@ -750,7 +750,9 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #reader .rd-doc.pdf .textLayer, #reader .rd-doc.pdf .textLayer span { -webkit-user-select: text; user-select: text; }   /* PDF pages keep selectable text */
 .cp-venue { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cp-venue input { flex: 1; min-width: 0; margin: 0; }
-#cp-vres:empty { display: none; }
+.cp-sf { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.cp-sf select { flex: 1 1 200px; min-width: 0; margin: 0; }
+#cp-vres:empty, #cp-sres:empty { display: none; }
 #cp-vres { max-height: 46vh; overflow-y: auto; margin-bottom: 10px; }
 #cp-vres .cp-item { grid-template-columns: 22px 34px 1fr; }   /* venue results: a short type tag, the long name gets the room */
 #cp-vres .cp-item .en { grid-column: 3; }

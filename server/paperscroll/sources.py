@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import logging
 import re
 import time
@@ -88,6 +89,96 @@ def search_venues(q: str, limit: int = 12) -> list[dict]:
                     "publisher": v.get("host_organization_name"), "recent": recent, "works": v.get("works_count"),
                     "oa": bool(v.get("is_oa")), "short": t.get("short") or "", "ccf": t.get("ccf") or "", "core": t.get("core") or ""})
     out.sort(key=lambda v: -v["recent"])
+    return out[:limit]
+
+
+SUBFIELDS: list[dict] = json.loads((Path(__file__).with_name("subfields.json")).read_text("utf-8"))
+SUBFIELD_IDS = {sf["id"] for f in SUBFIELDS for sf in f["subfields"]}
+
+
+def _venue_label(name: str) -> dict:
+    """Short label and CCF / CORE level of a venue name (as in search_venues)."""
+    from . import tiers
+    t = tiers.lookup(name or "")
+    abbr = re.search(r"\(([A-Za-z][A-Za-z0-9&+\- ]{1,14})\)\s*$", name or "")
+    if abbr and not (t.get("ccf") or t.get("core")):
+        t = {**tiers.lookup(abbr.group(1)), "short": abbr.group(1)}
+    elif abbr and not t.get("short"):
+        t = {**t, "short": abbr.group(1)}
+    return t
+
+
+def suggest_venues(subfield: int, limit: int = 20) -> list[dict]:
+    """The journals and conferences a research field (an OpenAlex subfield) publishes in, best first, for the
+    settings to offer. Where the field's cited papers appear: works of the last three years in that subfield with at
+    least 10 citations, grouped by venue (counting all papers favoured high-volume journals nobody reads), then each
+    venue weighted by focus (its share of all the field's papers among its own, so mega-journals sink), h-index and
+    CCF / CORE level. Four OpenAlex requests; cached for a week."""
+    from . import openalex
+    if subfield not in SUBFIELD_IDS:
+        raise ValueError("unknown subfield")
+    ck = f"suggest.{subfield}"
+    hit = db.kv_get(ck)
+    if hit:
+        try:
+            j = json.loads(hit)
+            if time.time() - j["ts"] < 7 * 86400:
+                return j["items"][:limit]
+        except (ValueError, KeyError):
+            pass
+    key = (config.load().get("openalex_api_key") or "").strip()
+    now = datetime.now()
+    since = (now - timedelta(days=3 * 365)).strftime("%Y-%m-%d")
+    base = f"primary_topic.subfield.id:{subfield},from_publication_date:{since},type:article|review|conference-paper"
+    with httpx.Client(headers={"User-Agent": UA}, timeout=60) as client:
+        def get(url, params):
+            if key:
+                params = {**params, "api_key": key}
+            _, used = openalex._budget()
+            r = client.get(url, params=params)
+            db.kv_set("oa_count", str(used + 1))
+            r.raise_for_status()
+            return r.json()
+
+        def grouped(flt):
+            out = {}
+            for it in get(openalex.URL, {"filter": flt, "group_by": "primary_location.source.id", "per-page": 200}
+                          ).get("group_by") or []:
+                sid = (it.get("key") or "").rsplit("/", 1)[-1]
+                if SOURCE_ID.match(sid):
+                    out[sid] = it.get("count") or 0
+            return out
+        cited = grouped(base + ",cited_by_count:>9")
+        allw = grouped(base)
+        top = sorted(cited, key=lambda k: -cited[k])[:100]
+        stats = {}
+        for i in range(0, len(top), 50):
+            d = get(openalex.URL.replace("/works", "/sources"),
+                    {"filter": "ids.openalex:" + "|".join(top[i:i + 50]), "per-page": 50,
+                     "select": "id,display_name,type,host_organization_name,counts_by_year,summary_stats,is_oa"})
+            for v in d.get("results") or []:
+                stats[v["id"].rsplit("/", 1)[-1]] = v
+    out = []
+    for sid in top:
+        v = stats.get(sid)
+        if not v or v.get("type") not in ("journal", "conference"):
+            continue
+        nc = cited[sid]
+        n = max(allw.get(sid, 0), nc)
+        recent = sum(y.get("works_count") or 0 for y in v.get("counts_by_year") or [] if y.get("year", 0) >= now.year - 3)
+        focus = min(1.0, n / max(recent, n, 1))
+        ss = v.get("summary_stats") or {}
+        h = int(ss.get("h_index") or 0)
+        t = _venue_label(v.get("display_name") or "")
+        tier_bonus = 1.5 if (t.get("ccf") == "A" or t.get("core") in ("A*", "A")) else 1.0
+        score = nc ** 0.7 * math.sqrt(focus) * min(1.0, h / 120) * tier_bonus
+        out.append({"id": sid, "name": v.get("display_name") or "", "type": v["type"],
+                    "publisher": v.get("host_organization_name"), "recent": recent, "in_field": n, "cited": nc,
+                    "focus": round(focus, 2), "h": h, "oa": bool(v.get("is_oa")), "short": t.get("short") or "",
+                    "ccf": t.get("ccf") or "", "core": t.get("core") or "", "score": round(score, 1)})
+    out.sort(key=lambda v: -v["score"])
+    out = out[:40]
+    db.kv_set(ck, json.dumps({"ts": time.time(), "items": out}, ensure_ascii=False))
     return out[:limit]
 
 
@@ -288,6 +379,13 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     arx = (w.get("ids") or {}).get("arxiv") or ""
                     m = re.search(r"arxiv\.org/abs/(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})", arx)
                     arxiv_id = m.group(1) if m else None
+                    if not arxiv_id:   # no arXiv link in its ids, but its open-access copy is on arXiv
+                        locs = [w.get("best_oa_location") or {}, w.get("primary_location") or {}]
+                        for u in [x.get(k) or "" for x in locs for k in ("pdf_url", "landing_page_url")]:
+                            m = re.search(r"arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})", u)
+                            if m:
+                                arxiv_id = m.group(1)
+                                break
                     doi = (w.get("doi") or "").replace("https://doi.org/", "").lower()
                     src = ((w.get("primary_location") or {}).get("source") or {})
                     sid = (src.get("id") or "").rsplit("/", 1)[-1]
@@ -358,6 +456,17 @@ def tag_followed_venues() -> int:
     their proceedings appear) as long as the arXiv paper is in the library."""
     from . import tiers
     from .enrich import comment_venue
+    con = db.connect()   # journal papers stored before their arXiv-hosted PDF link was read as an arXiv version
+    fix = []
+    for r in con.execute("SELECT id, pdf_link, url FROM papers WHERE source='journal' AND arxiv_id IS NULL "
+                         "AND (pdf_link LIKE '%arxiv.org/%' OR url LIKE '%arxiv.org/%')"):
+        m = re.search(r"arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})", f"{r['pdf_link']} {r['url']}")
+        if m:
+            fix.append((m.group(1), r["id"]))
+    con.close()
+    if fix:
+        with db.writer() as w:
+            w.executemany("UPDATE papers SET arxiv_id=?, fig_state=0 WHERE id=?", fix)
     followed = [c.split(".", 1)[1] for c in config.load().get("categories") or [] if c.startswith("journal.S")]
     V = venues()
     by_short = {}
