@@ -56,6 +56,9 @@ def _s2_id(pid: str) -> str:
     return f"ARXIV:{pid}"
 
 
+SKIP = "skip"
+
+
 def _post(client: httpx.Client, ids: list[str], key: str):
     headers = {"x-api-key": key} if key else {}
     for attempt in range(9):
@@ -64,6 +67,8 @@ def _post(client: httpx.Client, ids: list[str], key: str):
                             headers=headers, timeout=60)
             if r.status_code == 200:
                 return r.json()
+            if r.status_code == 400 and "No valid paper ids" in r.text:
+                return SKIP   # none of these is in Semantic Scholar yet (papers from the last day or two)
             if r.status_code not in (429, 500, 502, 503, 504):
                 log.warning("S2 HTTP %s: %s", r.status_code, r.text[:200])
                 return None
@@ -91,6 +96,9 @@ def enrich_pending(stop_event, status) -> int:
                 break
             chunk = ids[i:i + BATCH]
             res = _post(client, chunk, key)
+            if res == SKIP:   # used to end the whole run: the newest papers come first, so nothing was ever enriched
+                time.sleep(gap)
+                continue
             if res is None:
                 status["s2"] = f"rate-limited, {done}/{len(ids)} done; retry later"
                 break
