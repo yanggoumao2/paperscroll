@@ -131,6 +131,27 @@ def to_text(html: str) -> tuple[str, set[str]]:
     return "\n".join(x for x in out if x), keys
 
 
+def pdf_to_text(data: bytes) -> tuple[str, set[str]]:
+    """A PDF-only paper as text for the tool: one block per page, '[¶pg<n>] …'. The reader's PDF view sends the page
+    a selection is on as its anchor (reader.js: the page element's id)."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(data)
+    out, keys = [], set()
+    try:
+        for i in range(min(len(pdf), 80)):
+            page = pdf[i]
+            tp = page.get_textpage()
+            txt = re.sub(r"-\n(?=[a-z])", "", tp.get_text_range() or "")   # words hyphenated at line ends
+            txt = re.sub(r"[ \t]*\r?\n[ \t]*", "\n", txt).strip()
+            tp.close(); page.close()
+            if txt:
+                out.append(f"\n## 第 {i + 1} 页\n[¶pg{i + 1}] {txt}")
+                keys.add(f"pg{i + 1}")
+    finally:
+        pdf.close()
+    return "\n".join(out), keys
+
+
 def context(text: str, key: str) -> str:
     """The section title and the blocks right around a paragraph or formula, put into the prompt itself. Measured:
     with low reasoning effort the tool did not look around a formula on its own and called a symbol "not explained"
@@ -282,9 +303,18 @@ async def explain(pid: str, u: dict, regen: bool = False) -> dict:
         if h in _inflight and _inflight[h] in agents.JOBS:
             return {"job": _inflight[h]}
     d = await fulltext.get(pid)
-    if not d.get("html"):
+    if d.get("html"):
+        paper, keys = to_text(d["html"])
+    elif d.get("source") == "pdf" and re.fullmatch(r"pg\d+", u["anchor"]):   # read as PDF: its text layer
+        data = await fulltext.pdf(pid)
+        if not data:
+            raise agents.AgentError("取不到这篇的 PDF")
+        import asyncio
+        paper, keys = await asyncio.to_thread(pdf_to_text, data)
+        if not paper.strip():
+            raise agents.AgentError("这份 PDF 里没有可读的文字（可能是扫描版）")
+    else:
         raise agents.AgentError("这篇没有可排版的全文，暂时不能解释")
-    paper, keys = to_text(d["html"])
     if u["anchor"] not in keys:
         raise agents.AgentError("在全文里找不到这一段")
     u["_ctx"] = context(paper, u["anchor"])

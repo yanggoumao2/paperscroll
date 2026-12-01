@@ -95,10 +95,11 @@ def parse_html(html: str, base: str) -> tuple[str | None, list[str]]:
     return url, affs[:6]
 
 
-async def fetch_one(client: httpx.AsyncClient, pid: str) -> None:
+async def fetch_one(client: httpx.AsyncClient, pid: str, aid: str | None = None) -> None:
+    """aid: the arXiv version of a journal / conference paper (its id is a DOI): its figure comes from arXiv."""
     state, fig, affs = 3, None, []
     try:
-        r = await client.get(f"https://arxiv.org/html/{pid}", timeout=12)
+        r = await client.get(f"https://arxiv.org/html/{aid or pid}", timeout=12)
         if r.status_code == 200 and "ltx_document" in r.text[:200000]:
             fig, affs = parse_html(r.text, str(r.url))
             state = 1 if fig else 2
@@ -117,17 +118,32 @@ async def ensure(pids: list[str]) -> None:
         return
     con = db.connect()
     q = ",".join("?" * len(pids))
-    todo = [r["id"] for r in con.execute(f"SELECT id FROM papers WHERE id IN ({q}) AND fig_state IN (0,3)", pids)
-            if ":" not in r["id"]]   # arXiv HTML only; other sources: image_bytes() looks for a figure itself
+    # arXiv HTML only (arXiv papers, and journal / conference papers with an arXiv version); other sources:
+    # image_bytes() looks for a figure itself
+    todo = [(r["id"], r["arxiv_id"]) for r in con.execute(
+        f"SELECT id, arxiv_id FROM papers WHERE id IN ({q}) AND fig_state IN (0,3)", pids)
+        if ":" not in r["id"] or r["arxiv_id"]]
     con.close()
     if not todo:
         return
     async with httpx.AsyncClient(headers={"User-Agent": UA}, follow_redirects=True) as client:
-        await asyncio.gather(*(fetch_one(client, p) for p in todo))
+        await asyncio.gather(*(fetch_one(client, p, a if ":" in p else None) for p, a in todo))
 
 
 def _safe(pid: str) -> str:
     return re.sub(r"[^0-9A-Za-z._-]", "_", pid)
+
+
+def _stem(pid: str) -> str:
+    """Cache file name. A journal paper with an arXiv version gets its own name: the first-page picture made before
+    the arXiv version was known is not reused (housekeeping removes it)."""
+    if ":" in pid:
+        con = db.connect()
+        row = con.execute("SELECT arxiv_id FROM papers WHERE id=?", (pid,)).fetchone()
+        con.close()
+        if row and row["arxiv_id"]:
+            return _safe(pid) + ".ax"
+    return _safe(pid)
 
 
 PDF_MAX = 40_000_000
@@ -203,8 +219,10 @@ def _pdf_url(pid: str) -> str | None:
     if ":" not in pid:
         return f"https://arxiv.org/pdf/{pid}"
     con = db.connect()
-    row = con.execute("SELECT pdf_link, source FROM papers WHERE id=?", (pid,)).fetchone()
+    row = con.execute("SELECT pdf_link, source, arxiv_id FROM papers WHERE id=?", (pid,)).fetchone()
     con.close()
+    if row and row["arxiv_id"]:
+        return f"https://arxiv.org/pdf/{row['arxiv_id']}"
     if not row or not row["pdf_link"] or row["source"] in ("biorxiv", "medrxiv"):   # bioRxiv blocks automated downloads
         return None
     return row["pdf_link"]
@@ -259,14 +277,15 @@ def prune(keep_days: int = FIG_KEEP_DAYS, max_bytes: int = FIG_MAX) -> dict:
         except OSError:
             continue
         if f.is_file():
-            files.append([f, st.st_mtime, st.st_size, f.stem in keep])
+            stem = f.stem[:-3] if f.stem.endswith(".ax") else f.stem   # _stem(): the arXiv-version picture
+            files.append([f, st.st_mtime, st.st_size, stem in keep, stem])
     removed = freed = 0
     for item in files:
-        f, mtime, size, kept = item
-        if not kept and (f.stem not in live or now - mtime > keep_days * 86400):
+        f, mtime, size, kept, stem = item
+        if not kept and (stem not in live or now - mtime > keep_days * 86400):
             f.unlink(missing_ok=True); removed += 1; freed += size; item[2] = 0
     total = sum(x[2] for x in files)
-    for f, mtime, size, kept in sorted(files, key=lambda x: x[1]):
+    for f, mtime, size, kept, _ in sorted(files, key=lambda x: x[1]):
         if total <= max_bytes:
             break
         if size and not kept:
@@ -278,7 +297,7 @@ def prune(keep_days: int = FIG_KEEP_DAYS, max_bytes: int = FIG_MAX) -> dict:
 
 async def image_bytes(pid: str) -> bytes | None:
     """Return a phone-sized JPEG of the key figure (or of the PDF's first page), cached on disk."""
-    path = config.FIG_DIR / f"{_safe(pid)}.jpg"
+    path = config.FIG_DIR / f"{_stem(pid)}.jpg"
     if path.exists():
         try:
             os.utime(path, None)   # shown now: housekeeping removes what was not shown for a while
@@ -308,7 +327,7 @@ async def warm(pids: list[str]) -> None:
 
 async def _image_bytes(pid: str) -> bytes | None:
     config.FIG_DIR.mkdir(parents=True, exist_ok=True)
-    path = config.FIG_DIR / f"{_safe(pid)}.jpg"
+    path = config.FIG_DIR / f"{_stem(pid)}.jpg"
     none = path.with_suffix(".none")   # no picture could be made: do not download the PDF again on every view
     if path.exists():
         return path.read_bytes()

@@ -1,6 +1,7 @@
 """SQLite storage: papers + FTS5 index, the user's interactions and a key/value table."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -66,9 +67,15 @@ def init() -> None:
     cols = {r["name"] for r in con.execute("PRAGMA table_info(papers)")}
     for col, typ in (("oa_at", "TEXT"), ("oa_venue", "TEXT"),   # added after the first release
                      ("source", "TEXT"), ("url", "TEXT"), ("pdf_link", "TEXT"), ("pmcid", "TEXT"),   # 0.5: other sources
-                     ("ft_at", "TEXT")):   # when Europe PMC was last asked for a full text
+                     ("ft_at", "TEXT"),   # when Europe PMC was last asked for a full text
+                     ("arxiv_id", "TEXT")):   # 0.6.1: a journal / conference paper's arXiv version (figure, full text)
         if col not in cols:
             con.execute(f"ALTER TABLE papers ADD COLUMN {col} {typ}")
+            if col == "arxiv_id":   # fetch the followed journals again once, so the papers already here get theirs
+                r = con.execute("SELECT v FROM kv WHERE k='synced_src'").fetchone()
+                if r:
+                    keep = [c for c in json.loads(r["v"] or "[]") if not c.startswith("journal.")]
+                    con.execute("UPDATE kv SET v=? WHERE k='synced_src'", (json.dumps(keep),))
     con.execute("CREATE INDEX IF NOT EXISTS papers_oa ON papers(oa_at)")   # status counts without scanning blobs
     con.execute("CREATE INDEX IF NOT EXISTS papers_cats ON papers(categories, id)")   # feed: categories without the blobs
     ecols = {r["name"] for r in con.execute("PRAGMA table_info(events)")}

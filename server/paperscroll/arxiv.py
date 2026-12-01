@@ -109,7 +109,9 @@ VALUES(:id, :version, :title, :abstract, :authors, :categories, :primary_cat, :p
        :comment, :journal_ref, :doi, :added)
 ON CONFLICT(id) DO UPDATE SET
   version=excluded.version, title=excluded.title, abstract=excluded.abstract, authors=excluded.authors,
-  categories=excluded.categories, primary_cat=excluded.primary_cat, updated=excluded.updated,
+  categories=excluded.categories || CASE WHEN instr(papers.categories, ' journal.') > 0   -- keep the venues it joined
+                  THEN substr(papers.categories, instr(papers.categories, ' journal.')) ELSE '' END,
+  primary_cat=excluded.primary_cat, updated=excluded.updated,
   comment=excluded.comment, journal_ref=excluded.journal_ref, doi=excluded.doi,
   emb=CASE WHEN papers.abstract IS excluded.abstract AND papers.title IS excluded.title THEN papers.emb ELSE NULL END
 WHERE excluded.version > papers.version

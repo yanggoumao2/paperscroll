@@ -336,13 +336,13 @@
     catch (e) { if (cur === c) docEl.innerHTML = `<div class="rd-wait">取 PDF 失败<br><button class="rd-btn" data-retry-pdf>再试一次</button></div>`; return; }
     if (cur !== c) { pdf.destroy(); return; }
     pdfState = { doc: pdf, pdfjs, zoom: 1, pages: [] };
-    docEl.innerHTML = `<div class="rd-hint pdf-hint">PDF 版 · 长按选中文字可翻译 · 右上角可放大</div><div class="pdf-pages"></div>`;
+    docEl.innerHTML = `<div class="rd-hint pdf-hint">PDF 版 · 双指缩放 · 长按选中文字可翻译${window.psExplain?.on() ? "或 AI 解释" : ""}</div><div class="pdf-pages"></div>`;
     const wrap = $(".pdf-pages", docEl);
     const first = await pdf.getPage(1);
     const vp1 = first.getViewport({ scale: 1 });
     for (let i = 1; i <= pdf.numPages; i++) {
       const d = document.createElement("div");
-      d.className = "pdf-page"; d.dataset.n = i;
+      d.className = "pdf-page"; d.dataset.n = i; d.id = "pg" + i;   // AI 解释 refers to a page by this id (ai.py)
       d.style.aspectRatio = `${vp1.width} / ${vp1.height}`;
       wrap.appendChild(d); pdfState.pages.push(d);
     }
@@ -381,16 +381,56 @@
     const i = pdfState.pages.findIndex((d) => d.getBoundingClientRect().bottom > top + 40);
     return i < 0 ? 1 : i + 1;
   }
+  // Zoom keeps the point under the fingers (or the middle of the screen) where it is; pages are then redrawn sharp.
+  const ZMAX = 4;
+  function setZoom(z, fx, fy) {   // fx, fy: the focus, in px from the scroller's top left corner
+    const st = pdfState, wrap = $(".pdf-pages", docEl); if (!st || !wrap) return;
+    z = Math.max(1, Math.min(ZMAX, Math.round(z * 20) / 20));
+    const old = st.zoom; if (z === old) return;
+    const sr = scroller.getBoundingClientRect();
+    const at = () => { const w = wrap.getBoundingClientRect(); return [w.left - sr.left + scroller.scrollLeft, w.top - sr.top + scroller.scrollTop]; };
+    const [ox, oy] = at(), cx = scroller.scrollLeft + fx, cy = scroller.scrollTop + fy, k = z / old;
+    st.zoom = z;
+    docEl.style.setProperty("--pdf-zoom", z);
+    docEl.classList.toggle("zoomed", z > 1);
+    const [nx, ny] = at();
+    scroller.scrollLeft = nx + (cx - ox) * k - fx;
+    scroller.scrollTop = ny + (cy - oy) * k - fy;
+    st.pages.forEach((d) => { d._z = 0; });
+    requestAnimationFrame(() => st.pages.forEach((d) => { io.unobserve(d); io.observe(d); }));
+  }
   $(".rd-zoom", R).addEventListener("click", () => {
     if (mode !== "pdf" || !pdfState) return;
-    const page = currentPage();
-    pdfState.zoom = pdfState.zoom === 1 ? 1.6 : pdfState.zoom === 1.6 ? 2.2 : 1;
-    docEl.style.setProperty("--pdf-zoom", pdfState.zoom);
-    docEl.classList.toggle("zoomed", pdfState.zoom > 1);
-    pdfState.pages.forEach((d) => { d._z = 0; });
-    requestAnimationFrame(() => { pdfState.pages[page - 1]?.scrollIntoView(); pdfState.pages.forEach((d) => { io.unobserve(d); io.observe(d); }); });
-    toast(pdfState.zoom === 1 ? "适合宽度" : `放大 ${pdfState.zoom}×，左右滑动`);
+    const z = pdfState.zoom < 1.6 ? 1.6 : pdfState.zoom < 2.2 ? 2.2 : 1;
+    setZoom(z, scroller.clientWidth / 2, scroller.clientHeight / 2);
+    toast(z === 1 ? "适合宽度" : `放大 ${z}×，可双指继续缩放`);
   });
+  // two fingers: the pages scale live (a CSS transform, no redraw), and on release take the new zoom for real
+  let pinch = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  scroller.addEventListener("touchstart", (e) => {
+    if (mode !== "pdf" || !pdfState || e.touches.length !== 2) return;
+    const wrap = $(".pdf-pages", docEl); if (!wrap) return;
+    const sr = scroller.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    const fx = (e.touches[0].clientX + e.touches[1].clientX) / 2, fy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    pinch = { d0: dist(e.touches), wrap, k: 1, fx: fx - sr.left, fy: fy - sr.top };
+    wrap.style.transformOrigin = `${fx - wr.left}px ${fy - wr.top}px`;
+  }, { passive: true });
+  scroller.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();   // no scrolling while pinching
+    const z0 = pdfState.zoom;
+    pinch.k = Math.max(1 / z0, Math.min(ZMAX / z0, dist(e.touches) / pinch.d0));
+    pinch.wrap.style.transform = `scale(${pinch.k})`;
+  }, { passive: false });
+  const endPinch = () => {
+    if (!pinch) return;
+    const p = pinch; pinch = null;
+    p.wrap.style.transform = ""; p.wrap.style.transformOrigin = "";
+    if (Math.abs(p.k - 1) > 0.03) setZoom(pdfState.zoom * p.k, p.fx, p.fy);
+  };
+  scroller.addEventListener("touchend", (e) => { if (e.touches.length < 2) endPinch(); });
+  scroller.addEventListener("touchcancel", endPinch);
   docEl.addEventListener("click", (e) => {
     if (e.target.closest("[data-retry-pdf]")) open(cur, "pdf");
     if (e.target.closest("[data-ext]") && cur) openUrl(cur.pdf_url);

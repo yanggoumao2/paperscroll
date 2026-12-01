@@ -429,20 +429,42 @@ async def get(pid: str) -> dict:
     """The reader document: {"source": "arxiv-html" | "epmc", "html", "toc", "notes"}, or {"source": "pdf"} when
     only a PDF can be shown, or {"source": "external", "url"} when the paper can only be read on its own site."""
     path = _doc_path(pid)
+    aid = _arxiv_of(pid)
     if path.exists():
         try:
             d = json.loads(path.read_text("utf-8"))
             # "read it on its own site" is looked at again after three days: Europe PMC adds full texts weeks later
             fresh = d.get("source") != "external" or time.time() - d.get("ts", 0) < 3 * 86400
+            if aid and not d.get("arxiv"):   # made before its arXiv version was known
+                fresh = False
             if d.get("v") == VERSION and fresh:
                 _touch(path)
                 return d
         except Exception:
             pass
-    d = await (_get_arxiv(pid) if ":" not in pid else _get_other(pid))
+    if aid:   # a journal / conference paper with an arXiv version: read that (figures, formulas, AI 解释)
+        d = await _get_arxiv(aid)
+        d["arxiv"] = aid
+        if d.get("source") == "pdf":   # no HTML on arXiv: the journal's own full text if Europe PMC has it, else
+            o = await _get_other(pid)   # the arXiv PDF (always there, unlike many publishers' PDFs)
+            d = {**o, "arxiv": aid} if o.get("html") else {**d, "arxiv": aid}
+    else:
+        d = await (_get_arxiv(pid) if ":" not in pid else _get_other(pid))
     if not d.get("retry"):   # Europe PMC did not answer: ask again next time
         path.write_text(json.dumps(d, ensure_ascii=False), "utf-8")
     return d
+
+
+def _arxiv_of(pid: str) -> str | None:
+    if ":" not in pid:
+        return None
+    from . import db
+    con = db.connect()
+    try:
+        row = con.execute("SELECT arxiv_id FROM papers WHERE id=?", (pid,)).fetchone()
+    finally:
+        con.close()
+    return row["arxiv_id"] if row and row["arxiv_id"] else None
 
 
 async def _get_arxiv(pid: str) -> dict:
@@ -594,11 +616,14 @@ async def pdf(pid: str) -> bytes | None:
     if path.exists():
         _touch(path)
         return path.read_bytes()
-    if ":" in pid:   # the open-access PDF OpenAlex found (publisher or repository)
+    aid = _arxiv_of(pid)
+    if ":" in pid and not aid:   # the open-access PDF OpenAlex found (publisher or repository)
         row = _row(pid)
         url = row["pdf_link"] if row and row["source"] not in ("biorxiv", "medrxiv") else None
         if not url or not _public_url(url):
             return None
+    elif aid:   # its arXiv version: always reachable, the same paper
+        url = f"https://arxiv.org/pdf/{aid}"
     else:
         url = f"https://arxiv.org/pdf/{pid}"
     async with httpx.AsyncClient(headers={"User-Agent": UA}, follow_redirects=True, timeout=90) as client:

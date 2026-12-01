@@ -16,11 +16,12 @@ S2_BATCH = "https://api.semanticscholar.org/graph/v1/paper/batch"
 FIELDS = "citationCount,venue,publicationVenue,tldr"
 BATCH = 400
 
-VENUES = (r"NeurIPS|NIPS|ICML|ICLR|CVPR|ICCV|ECCV|WACV|BMVC|3DV|AAAI|IJCAI|ACL|EMNLP|NAACL|COLING|EACL|COLM|"
+VENUES = (r"NeurIPS|NEURIPS|Neurips|NIPS|ICML|ICLR|CVPR|ICCV|ECCV|WACV|BMVC|3DV|AAAI|IJCAI|ACL|EMNLP|NAACL|COLING|EACL|COLM|"
           r"CoRL|RSS|ICRA|IROS|Humanoids|CASE|T-?RO|RA-?L|IJRR|TPAMI|IJCV|TIP|TMLR|JMLR|KDD|WWW|SIGIR|WSDM|"
-          r"RecSys|CIKM|SIGGRAPH(?: Asia)?|TOG|Interspeech|ICASSP|TASLP|MICCAI|CHI|UIST|ACM MM|MM|AISTATS|UAI|"
+          r"RecSys|CIKM|SIGGRAPH(?: Asia)?|TOG|Interspeech|INTERSPEECH|ICASSP|TASLP|MICCAI|CHI|UIST|ACM MM|MM|AISTATS|UAI|"
           r"COLT|ISMIR|L4DC|ECAI|ICME|ICIP")
-VENUE_RE = re.compile(rf"\b({VENUES})\b[\s'’]*((?:20)?\d\d)?", re.I)
+# case-sensitive: with re.I "www.github.io", "in this case" and "a tip" read as the WWW, CASE and TIP venues
+VENUE_RE = re.compile(rf"(?<![./@\w])({VENUES})\b(?![./@])[\s'’-]*((?:20)?\d\d)?")
 ACCEPT_RE = re.compile(r"\b(accepted|to appear|published|camera[- ]ready|oral|spotlight|poster|in proceedings)\b", re.I)
 NOT_ACCEPT_RE = re.compile(r"\b(submitted|under review|in submission|preprint)\b", re.I)
 
@@ -32,7 +33,9 @@ def comment_venue(comment: str, journal_ref: str) -> tuple[str, bool]:
     label = ""
     if m:
         name = m.group(1)
-        canon = {v.lower(): v for v in VENUES.replace("(?: Asia)?", "").replace("-?", "-").split("|")}
+        canon = {}
+        for v in VENUES.replace("(?: Asia)?", "").replace("-?", "-").split("|"):
+            canon.setdefault(v.lower(), v)   # the first spelling is the canonical one (NeurIPS, not NEURIPS)
         name = canon.get(name.lower(), name)
         year = m.group(2) or ""
         if len(year) == 2:

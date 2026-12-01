@@ -117,16 +117,17 @@ def split(cats: list[str]) -> dict:
 
 UPSERT = """
 INSERT INTO papers(id, version, title, abstract, authors, categories, primary_cat, published, updated, comment,
-                   journal_ref, doi, venue, citations, source, url, pdf_link, pmcid, oa_at, fig_state, added)
+                   journal_ref, doi, venue, citations, source, url, pdf_link, pmcid, oa_at, fig_state, added, arxiv_id)
 VALUES(:id, :version, :title, :abstract, :authors, :categories, :primary_cat, :published, :updated, '',
-       :journal_ref, :doi, :venue, :citations, :source, :url, :pdf_link, :pmcid, :oa_at, :fig_state, :added)
+       :journal_ref, :doi, :venue, :citations, :source, :url, :pdf_link, :pmcid, :oa_at, :fig_state, :added, :arxiv_id)
 ON CONFLICT(id) DO UPDATE SET
   version=excluded.version, title=excluded.title, abstract=excluded.abstract, authors=excluded.authors,
   categories=CASE WHEN instr(' ' || papers.categories || ' ', ' ' || excluded.categories || ' ') > 0 THEN papers.categories
                   ELSE papers.categories || ' ' || excluded.categories END,
   updated=excluded.updated, journal_ref=excluded.journal_ref, venue=COALESCE(excluded.venue, papers.venue),
   citations=COALESCE(excluded.citations, papers.citations), url=excluded.url, pdf_link=excluded.pdf_link,
-  pmcid=COALESCE(excluded.pmcid, papers.pmcid),
+  pmcid=COALESCE(excluded.pmcid, papers.pmcid), arxiv_id=COALESCE(excluded.arxiv_id, papers.arxiv_id),
+  fig_state=CASE WHEN papers.arxiv_id IS NULL AND excluded.arxiv_id IS NOT NULL THEN 0 ELSE papers.fig_state END,
   emb=CASE WHEN papers.abstract IS excluded.abstract AND papers.title IS excluded.title THEN papers.emb ELSE NULL END
 WHERE excluded.version >= papers.version
 """
@@ -143,6 +144,7 @@ def _save(rows: list[dict]) -> int:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for r in rows:
         r.setdefault("added", now)
+        r.setdefault("arxiv_id", None)
     with db.writer() as w:
         w.executemany(UPSERT, rows)
     return len(rows)
@@ -243,12 +245,12 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
     key = (config.load().get("openalex_api_key") or "").strip()
     cap = openalex.DAILY_CAP_KEY if key else openalex.DAILY_CAP_NOKEY
     con = db.connect()
-    have_arxiv, have_doi, have_title = set(), set(), set()
+    have_arxiv, have_doi, have_title = set(), {}, {}   # arXiv papers in the library: id, DOI -> id, title -> id
     for r in con.execute("SELECT id, doi, title FROM papers WHERE id NOT LIKE 'doi:%' AND id NOT LIKE 'openalex:%'"):
         have_arxiv.add(r["id"])
         if r["doi"]:
-            have_doi.add(r["doi"].lower())
-        have_title.add(_title_key(r["title"]))
+            have_doi[r["doi"].lower()] = r["id"]
+        have_title[_title_key(r["title"])] = r["id"]
     con.close()
     n = 0
     sel = ("id,doi,title,ids,publication_date,type,abstract_inverted_index,authorships,primary_location,"
@@ -279,18 +281,26 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     return n
                 r.raise_for_status()
                 d = r.json()
-                rows = []
+                rows, tags = [], []
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 for w in d.get("results") or []:
                     wid = w["id"].rsplit("/", 1)[-1]
                     arx = (w.get("ids") or {}).get("arxiv") or ""
-                    m = re.search(r"arxiv\.org/abs/([^v\s]+)", arx)
-                    if m and m.group(1) in have_arxiv:
-                        continue   # the arXiv version is already in the library (it gets the venue from enrichment)
+                    m = re.search(r"arxiv\.org/abs/(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})", arx)
+                    arxiv_id = m.group(1) if m else None
                     doi = (w.get("doi") or "").replace("https://doi.org/", "").lower()
                     src = ((w.get("primary_location") or {}).get("source") or {})
                     sid = (src.get("id") or "").rsplit("/", 1)[-1]
                     if sid not in V:
+                        continue
+                    date = w.get("publication_date") or ""
+                    v = V[sid]
+                    venue = f"{v['name']} {date[:4]}" if v.get("type") == "conference" and date[:4] else v["name"]
+                    title = _strip_html(w.get("title"))
+                    same = (arxiv_id if arxiv_id in have_arxiv else None) or (have_doi.get(doi) if doi else None) \
+                        or (have_title.get(_title_key(title)) if len(_title_key(title)) >= 20 else None)
+                    if same:   # the arXiv version is already in the library: one card, not two; it joins this venue
+                        tags.append((sid, venue, same))
                         continue
                     pmc = (w.get("ids") or {}).get("pmcid") or ""
                     pmc = (re.search(r"PMC\d+", pmc) or [None])[0]
@@ -299,15 +309,9 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     for a in w.get("authorships") or []:
                         authors.append({"name": (a.get("author") or {}).get("display_name") or a.get("raw_author_name") or "",
                                         "aff": [i.get("display_name") for i in a.get("institutions") or [] if i.get("display_name")][:2]})
-                    title = _strip_html(w.get("title"))
                     abstract = _strip_html(_abstract(w.get("abstract_inverted_index")))
                     if not title or len(abstract) < 120:
                         continue
-                    if (doi and doi in have_doi) or _title_key(title) in have_title:
-                        continue   # the same paper is already here from arXiv: one card, not two
-                    date = w.get("publication_date") or ""
-                    v = V[sid]
-                    venue = f"{v['name']} {date[:4]}" if v.get("type") == "conference" and date[:4] else v["name"]
                     rows.append({
                         "id": "doi:" + doi if doi else "openalex:" + wid, "version": 1, "title": title, "abstract": abstract,
                         "authors": json.dumps(authors, ensure_ascii=False), "categories": f"journal.{sid}",
@@ -315,15 +319,73 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                         "journal_ref": v["name"], "doi": doi or None, "venue": venue,
                         "citations": w.get("cited_by_count"), "source": "journal",
                         "url": (w.get("primary_location") or {}).get("landing_page_url") or (f"https://doi.org/{doi}" if doi else w["id"]),
-                        "pdf_link": oa.get("pdf_url"), "pmcid": pmc, "oa_at": now, "fig_state": 2 if not (pmc or oa.get("pdf_url")) else 0,
+                        "pdf_link": oa.get("pdf_url"), "pmcid": pmc, "oa_at": now, "arxiv_id": arxiv_id,
+                        "fig_state": 2 if not (pmc or oa.get("pdf_url") or arxiv_id) else 0,
                     })
                 n += _save(rows)
+                n += tag_arxiv(tags)
                 meta = d.get("meta") or {}
                 page = page + 1 if page * 200 < min(int(meta.get("count") or 0), 10000) else 0
                 if progress:
                     progress(f"期刊 {n}")
                 time.sleep(0.25 if key else 1.0)
     return n
+
+
+# ------------------------------------------------------------------ arXiv papers that belong to a followed venue
+
+def tag_arxiv(tags: list[tuple[str, str, str]]) -> int:
+    """(source id, venue label, arXiv id): the arXiv paper joins that journal / conference (category journal.S…), so
+    following the venue shows it, with arXiv's figure and full text. Its own arXiv categories stay."""
+    if not tags:
+        return 0
+    with db.writer() as w:
+        n = 0
+        for sid, venue, pid in tags:
+            n += w.execute("UPDATE papers SET categories = categories || ' journal.' || ?, "
+                           "venue = COALESCE(NULLIF(venue, ''), ?) "
+                           "WHERE id=? AND instr(' ' || categories || ' ', ' journal.' || ? || ' ') = 0",
+                           (sid, venue, pid, sid)).rowcount
+    if n:
+        from . import rank
+        rank._OUTSIDE["key"] = None   # categories changed: recompute what is outside the followed ones
+    return n
+
+
+def tag_followed_venues() -> int:
+    """arXiv papers whose comment ("Accepted at CVPR 2026"), journal_ref or OpenAlex / Semantic Scholar venue names a
+    followed journal or conference join it. This covers venues OpenAlex has not indexed yet (CVPR, NeurIPS before
+    their proceedings appear) as long as the arXiv paper is in the library."""
+    from . import tiers
+    from .enrich import comment_venue
+    followed = [c.split(".", 1)[1] for c in config.load().get("categories") or [] if c.startswith("journal.S")]
+    V = venues()
+    by_short = {}
+    for sid in followed:
+        name = (V.get(sid) or {}).get("name") or ""
+        short = tiers.lookup(name)["short"] or name
+        if short:
+            by_short[short.lower()] = sid
+    if not by_short:
+        return 0
+    con = db.connect()
+    rows = con.execute("SELECT id, categories, comment, journal_ref, venue, oa_venue FROM papers "
+                       "WHERE id NOT LIKE '%:%'").fetchall()
+    con.close()
+    tags = []
+    side = re.compile(r"workshop|findings|submit|under review|preprint|tutorial|-AP\b", re.I)
+    for r in rows:
+        if side.search(r["comment"] or ""):   # a workshop / Findings / submitted paper is not the venue itself
+            continue
+        names = [comment_venue(r["comment"], r["journal_ref"])[0], r["venue"], r["oa_venue"]]
+        for x in names:
+            if not x or re.search(r"workshop|findings|companion|demo|chapter|theory and applications", x, re.I):
+                continue
+            sid = by_short.get(tiers.lookup(x)["short"].lower()) if tiers.lookup(x)["short"] else None
+            if sid and f"journal.{sid}" not in (r["categories"] or "").split():
+                tags.append((sid, x, r["id"]))
+                break
+    return tag_arxiv(tags)
 
 
 # ------------------------------------------------------------------ the sync step

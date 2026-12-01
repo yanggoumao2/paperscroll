@@ -339,11 +339,13 @@ def card(row, inter=None) -> dict:
     cats = (row["categories"] or "").split()
     pid = row["id"]
     keys = row.keys()
+    ax = None   # a journal / conference paper's arXiv version
     source = (row["source"] if "source" in keys else None) or "arxiv"
     if source != "arxiv":   # bioRxiv / medRxiv / journals: links and labels of their own
         from . import sources
         page = row["url"] or (f"https://doi.org/{row['doi']}" if row["doi"] else "")
-        pdf = row["pdf_link"] or ""
+        ax = row["arxiv_id"] if "arxiv_id" in keys else None
+        pdf = row["pdf_link"] or (f"https://arxiv.org/pdf/{ax}" if ax else "")
         page_label = {"biorxiv": "bioRxiv 页面", "medrxiv": "medRxiv 页面"}.get(source, "期刊页面")
         # the journal's name is on the stamp (venue); the folio says what kind of source it is
         primary = (sources.SOURCE_NAMES.get(source, source) + " · " + sources.code_label(row["primary_cat"] or "")) \
@@ -354,7 +356,9 @@ def card(row, inter=None) -> dict:
             accepted = bool(row["journal_ref"])
     else:
         page, pdf, page_label = f"https://arxiv.org/abs/{pid}", f"https://arxiv.org/pdf/{pid}", "arXiv 页面"
-        primary, tags = row["primary_cat"], [CAT_NAMES.get(c, c) for c in cats[:4]]
+        from . import sources
+        primary = row["primary_cat"]
+        tags = [sources.code_label(c) if c.startswith("journal.") else CAT_NAMES.get(c, c) for c in cats[:4]]
     g = glance.analyze(row["title"], row["abstract"], row["comment"])
     return {
         "id": pid,
@@ -384,8 +388,8 @@ def card(row, inter=None) -> dict:
         # state 0/3 = not looked up yet / transient error: let the image endpoint try lazily
         # no figure in the HTML: the server sends the PDF's first page. Other sources with neither a PubMed Central
         # figure nor an open PDF (fig_state 2 from the start) have no picture at all.
-        "fig": None if (source != "arxiv" and row["fig_state"] == 2) else f"/api/img/{pid}",
-        "fig_page": row["fig_state"] == 2 and source == "arxiv",
+        "fig": None if (source != "arxiv" and row["fig_state"] == 2 and not ax) else f"/api/img/{pid}",
+        "fig_page": row["fig_state"] == 2 and (source == "arxiv" or bool(ax)),
         "arxiv_url": page,                         # the paper's own page (name kept for older app versions)
         "page_url": page, "page_label": page_label,
         "pdf_url": pdf,

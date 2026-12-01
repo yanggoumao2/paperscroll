@@ -122,6 +122,17 @@
              dom: domRange(M, x0, y1 - 1), cut };
   }
 
+  // a selection on a PDF page (papers read as PDF): the selected text as it is, with its page as the place
+  function fromPdf(sel) {
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const n = sel.getRangeAt(0).startContainer, e = n.nodeType === 1 ? n : n.parentElement;
+    const pg = e?.closest("#reader .pdf-page");
+    if (!pg) return null;
+    const text = sel.toString().replace(/-\s*\n\s*(?=[a-z])/g, "").replace(/\s+/g, " ").trim();
+    if (text.length < 2) return null;
+    return { kind: "sent", anchor: "pg" + pg.dataset.n, range: null, n: 1, text: text.slice(0, 6000), pdf: true };
+  }
+
   // ---------------------------------------------------------------- highlight what will be explained
   const HL = "ps-explain";
   function mark(range) {
@@ -145,7 +156,7 @@
     return { kind: "sent", p, anchor: anchorOf(p), range: [0, Math.max(0, S.length - 1)], n: S.length, text: plain(M, 0, n), dom: domRange(M, 0, n - 1) };
   }
   function placePara(u) {
-    if (!u || u.kind !== "sent" || u.n >= sentences(model(u.p).text).length) { btnPara.classList.add("hidden"); return; }
+    if (!u || u.kind !== "sent" || !u.p || u.n >= sentences(model(u.p).text).length) { btnPara.classList.add("hidden"); return; }
     btnPara.style.top = (btn.offsetTop + btn.offsetHeight + 8) + "px";
     btnPara.style.left = btn.style.left;
     btnPara.classList.remove("hidden");
@@ -174,10 +185,10 @@
     selT = setTimeout(() => {   // after app.js has placed 译 (350 ms)
       if (!ready() || !R.isOpen()) return;
       const sel = document.getSelection();
-      const u = fromSelection(sel);
+      const u = fromSelection(sel) || fromPdf(sel);
       if (!u) { clearSent(); return; }
       unit = u; mark(u.dom);
-      btn.textContent = `解释${u.n > 1 ? `这 ${u.n} 句` : "这句"} · ${tool()}`;
+      btn.textContent = u.pdf ? `AI 解释 · ${tool()}` : `解释${u.n > 1 ? `这 ${u.n} 句` : "这句"} · ${tool()}`;
       place(sel.getRangeAt(0).getBoundingClientRect());
       placePara(u);
     }, 420);
@@ -305,6 +316,7 @@
   }
   // a place in the paper as the reader sees it: 公式 (3), §2.1.2, or 原文 — never an internal id like S2.SS1.p1
   function placeName(k) {
+    if (/^pg\d+$/.test(k)) return `第 ${k.slice(2)} 页`;
     const t = document.querySelector(`#reader [id="${CSS.escape(k)}"]`);
     if (!t) return "原文";
     if (t.matches(".eq")) return t.dataset.tag ? "公式 " + t.dataset.tag : "公式";
@@ -375,6 +387,6 @@
     if (answered && closedTips < 2) { closedTips++; toast("已收起。点带虚线的句子或公式可以再打开"); }
     answered = false;
   }
-  window.psExplain = { refresh, formula, tapSentence, cleared, _sentences: sentences };
+  window.psExplain = { refresh, formula, tapSentence, cleared, on: ready, _sentences: sentences };
   refresh();
 })();

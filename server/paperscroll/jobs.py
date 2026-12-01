@@ -63,6 +63,7 @@ def run_pipeline(full: bool = False) -> None:
         if others:
             STATUS["step"] = "bioRxiv / medRxiv / 期刊"
             sources.ingest_all(all_cats, window, full, progress=prog, status=STATUS)
+            sources.tag_followed_venues()   # arXiv papers already here that were accepted at a followed venue
 
         # embed before anything slow: a paper can only be recommended once it has an embedding, so with only
         # journals followed the feed would stay empty until every later step finished
@@ -91,6 +92,8 @@ def run_pipeline(full: bool = False) -> None:
 
         STATUS["step"] = "Semantic Scholar"
         enrich.enrich_pending(_stop, STATUS)
+        if others:
+            sources.tag_followed_venues()   # the enrichment just found more venues
         embed.INDEX.reload()   # citation/venue features changed
         STATUS.update(state="idle", step="")
         again = bool(_unsynced())   # categories were added while this run was going: fetch them now
