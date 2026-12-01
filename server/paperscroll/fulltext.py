@@ -30,7 +30,7 @@ from . import config
 
 log = logging.getLogger("paperscroll.fulltext")
 UA = "paperscroll/0.1 (personal paper reader)"
-VERSION = 5                      # bump when the converter changes: cached documents are rebuilt
+VERSION = 6                      # bump when the converter changes: cached documents are rebuilt
 PID = re.compile(r"^(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$")
 IMG_MAX = 40_000_000
 SHRINK_OVER = 1_500_000
@@ -410,8 +410,14 @@ def convert(html: str, base: str) -> dict:
         raise ValueError("not a LaTeXML document")
     cv = Converter(base)
     parts = []
+    titled = False
     for c in doc.children:
         if isinstance(c, Node) and (c.has("ltx_title_document") or c.tag == "h1"):
+            titled = True
+            continue
+        # Preamble commands LaTeXML does not know (\microtypesetup{expansion=false}) come out before the title as an
+        # ltx_ERROR followed by their arguments as a paragraph: drop such leftovers, not just the error mark.
+        if not titled and isinstance(c, Node) and c.find(lambda x: x.has("ltx_ERROR")):
             continue
         parts.append(cv.conv(c))
     body = "".join(parts)
