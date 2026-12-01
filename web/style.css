@@ -179,7 +179,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 /* authors + facts */
 .meta { display: flex; flex-direction: column; gap: 7px; flex: none; margin-top: auto; }
 .meta .byline { font-size: 13.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meta .affs { color: var(--muted); font-family: var(--sans); font-size: 12px; }
+.meta .affline { color: var(--muted); font-family: var(--sans); font-size: 12px; line-height: 1.45; margin-top: -4px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; }
 .fact { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); background: var(--paper-2); border: 1px solid var(--rule);
   padding: 3px 8px; border-radius: 2px; min-height: 26px; display: inline-flex; align-items: center; }
@@ -334,6 +335,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 .kp .jhy { -webkit-user-select: none; user-select: none; }   /* a break hyphen is not part of the copied text */
 .sheet .meta-line { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
 .sheet .authors-all { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.sheet .affs-all { list-style: none; margin: 0; padding: 0; font-family: var(--sans); font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.sheet .authors-all sup, .sheet .affs-all sup { font-size: .7em; margin-left: 1px; color: var(--red); }
+.sheet .affs-all sup { margin: 0 3px 0 0; }
 .sheet .links { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
 .sheet .links button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--ink); border-radius: 3px; font-size: 14px; }
 .sheet .links button.primary { background: var(--ink); color: var(--paper); }

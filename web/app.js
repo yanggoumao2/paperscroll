@@ -174,6 +174,15 @@
     return f.join("");
   }
 
+  // every author, numbered to their institutions as on the paper itself (when the source says who is where)
+  function authorsAll(c) {
+    const affs = c.affiliations || [], map = c.author_aff || [];
+    const num = map.length && affs.length > 1;
+    const names = c.authors.map((a, i) => esc(a) + (num && (map[i] || []).length ? `<sup>${map[i].join(",")}</sup>` : "")).join(", ");
+    const list = affs.map((a, i) => `<li>${num ? `<sup>${i + 1}</sup>` : ""}${esc(a)}</li>`).join("");
+    return `<p class="authors-all">${names}</p>${list ? `<ul class="affs-all">${list}</ul>` : ""}`;
+  }
+
   function cardHTML(c, idx) {
     const d = reading.density;
     const g = c.glance || {};
@@ -214,7 +223,7 @@
     const text = `${glance}
         ${restP}`;
     const meta = `<div class="meta" ${r()}>
-          ${d !== "min" ? `<div class="byline">${authors}${c.affiliations.length ? `<span class="affs"> · ${c.affiliations.slice(0, d === "full" ? 4 : 2).map(esc).join(" · ")}</span>` : ""}</div>` : ""}
+          ${d !== "min" ? `<div class="byline">${authors}</div>${c.affiliations.length ? `<div class="affline">${c.affiliations.map(esc).join(" · ")}</div>` : ""}` : ""}
           ${facts ? `<div class="facts">${facts}</div>` : ""}
         </div>`;
     const tail = text + meta;
@@ -865,8 +874,7 @@
       <p class="abs" lang="en">${sents.map((t, i) => `<span class="${tag[i] ? "s-" + tag[i] : ""}">${hi(t)}</span>`).join(" ")}</p>
       <button class="read-full" data-full="html">读全文<span>正文 · 图表 · 公式，点段落即可翻译</span></button>
       ${facts ? `<div class="facts">${facts}</div>` : ""}
-      <p class="authors-all">${c.authors.map(esc).join(", ")}</p>
-      ${c.affiliations.length ? `<p class="meta-line">${c.affiliations.map(esc).join(" · ")}</p>` : ""}
+      ${authorsAll(c)}
       ${c.comment ? `<p class="meta-line">COMMENT · ${esc(c.comment)}</p>` : ""}
       <p class="meta-line">${!c.source || c.source === "arxiv" ? `arXiv:${esc(c.id)} · ${esc(c.categories.join(" "))}` : `${esc(c.doi ? "DOI " + c.doi : c.id)} · ${esc((c.tags || []).join(" · "))}`}</p>
       <div class="links">

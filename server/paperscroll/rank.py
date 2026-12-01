@@ -321,11 +321,16 @@ def card(row, inter=None) -> dict:
     authors = json.loads(row["authors"] or "[]")
     names = [a["name"] for a in authors]
     affs = json.loads(row["affiliations"]) if row["affiliations"] else []
-    if not affs:   # occasionally the arXiv API itself carries affiliations
-        for a in authors:
-            for x in a.get("aff") or []:
+    per = [a.get("aff") or [] for a in authors]   # OpenAlex / the arXiv API: each author's own institutions
+    if not affs:
+        for p in per:
+            for x in p:
                 if x not in affs:
                     affs.append(x)
+    # 1-based numbers into affs for each author, like the superscripts on a paper; none when they do not match
+    author_aff = [[affs.index(x) + 1 for x in p if x in affs] for p in per]
+    if not any(author_aff):
+        author_aff = []
     cv, accepted = comment_venue(row["comment"], row["journal_ref"])
     oa_venue = row["oa_venue"] if "oa_venue" in row.keys() else None
     if cv and re.search(r"\bfindings\b", row["comment"] or "", re.I):
@@ -374,7 +379,8 @@ def card(row, inter=None) -> dict:
         "n_authors": len(names),
         "first_author": names[0] if names else "",
         "last_author": names[-1] if len(names) > 1 else "",
-        "affiliations": affs[:4],
+        "affiliations": affs,
+        "author_aff": author_aff,
         "venue": venue,
         "accepted": bool(accepted or row["venue"] or oa_venue) if source in ("arxiv", "journal") else bool(accepted),
         "tier": {"ccf": t["ccf"], "core": t["core"]},
