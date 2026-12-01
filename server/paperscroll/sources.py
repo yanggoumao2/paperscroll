@@ -320,6 +320,86 @@ def ingest_rxiv(server: str, subjects: list[str], since: datetime, until: dateti
 
 # ------------------------------------------------------------------ journals (OpenAlex)
 
+def _inst_names(insts: list[dict]) -> list[str]:
+    """One author's OpenAlex institutions as the paper would name them. OpenAlex lists a part and what it belongs to
+    separately ("Chinese Academy of Sciences", "Institute of Automation"): the parent is folded into its part,
+    "Institute of Automation, Chinese Academy of Sciences", unless the part's name already says it ("University of
+    Chinese Academy of Sciences")."""
+    by_id = {i.get("id", "").rsplit("/", 1)[-1]: i for i in insts if i.get("display_name")}
+    lin = {k: [x.rsplit("/", 1)[-1] for x in (i.get("lineage") or [])] for k, i in by_id.items()}
+    parents = {p for k in by_id for p in lin[k] if p != k}   # ids that are an ancestor of another one listed
+    out = []
+    for k, i in by_id.items():
+        if k in parents:
+            continue
+        name = i["display_name"]
+        for p in reversed([p for p in lin[k] if p != k and p in by_id]):   # listed ancestors, nearest first
+            pn = by_id[p]["display_name"]
+            if pn.lower() not in name.lower():
+                name = f"{name}, {pn}"
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def _oa_authors(w: dict) -> list[dict]:
+    return [{"name": (a.get("author") or {}).get("display_name") or a.get("raw_author_name") or "",
+             "aff": _inst_names(a.get("institutions") or [])} for a in w.get("authorships") or []]
+
+
+AFF_VERSION = "2"
+
+
+def refresh_affiliations(stop_event=None, status=None, batch: int = 50) -> int:
+    """Rebuild the affiliations of journal / conference papers saved before _inst_names() (split parents, two per
+    author at most). Resumable: it remembers the last row done and stops for the day at the OpenAlex budget."""
+    from . import openalex
+    if db.kv_get("aff_version") == AFF_VERSION:
+        return 0
+    key = (config.load().get("openalex_api_key") or "").strip()
+    cap = openalex.DAILY_CAP_KEY if key else openalex.DAILY_CAP_NOKEY
+    last = int(db.kv_get("aff_rid") or 0)
+    con = db.connect()
+    rows = [(r["rid"], r["id"][4:]) for r in con.execute(
+        "SELECT rid, id FROM papers WHERE id LIKE 'doi:%' AND source='journal' AND rid > ? ORDER BY rid", (last,))]
+    con.close()
+    done = 0
+    with httpx.Client(headers={"User-Agent": UA}, timeout=60, follow_redirects=True) as client:
+        for k in range(0, len(rows), batch):
+            if stop_event is not None and stop_event.is_set():
+                return done
+            _, used = openalex._budget()
+            if used >= cap:
+                return done
+            chunk = rows[k:k + batch]
+            params = {"filter": "doi:" + "|".join(d for _, d in chunk), "select": "doi,authorships", "per-page": batch}
+            if key:
+                params["api_key"] = key
+            try:
+                r = client.get(openalex.URL, params=params)
+            except Exception as ex:
+                log.info("OpenAlex affiliations: %r", ex)
+                return done
+            db.kv_set("oa_count", str(used + 1))
+            openalex._remember_limits(r)
+            if r.status_code != 200:
+                log.warning("OpenAlex affiliations HTTP %s: %s", r.status_code, r.text[:200])
+                return done
+            got = {(w.get("doi") or "").replace("https://doi.org/", "").lower(): _oa_authors(w)
+                   for w in r.json().get("results") or []}
+            upd = [(json.dumps(got[d], ensure_ascii=False), "doi:" + d) for _, d in chunk if got.get(d)]
+            with db.writer() as wr:
+                if upd:
+                    wr.executemany("UPDATE papers SET authors=? WHERE id=?", upd)
+                wr.execute("INSERT INTO kv(k,v) VALUES('aff_rid',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                           (str(chunk[-1][0]),))
+            done += len(upd)
+            if status is not None:
+                status["affiliations"] = f"{k + len(chunk)}/{len(rows)}"
+    db.kv_set("aff_version", AFF_VERSION)
+    return done
+
+
 def _abstract(inv: dict | None) -> str:
     if not inv:
         return ""
@@ -403,10 +483,7 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     pmc = (w.get("ids") or {}).get("pmcid") or ""
                     pmc = (re.search(r"PMC\d+", pmc) or [None])[0]
                     oa = w.get("best_oa_location") or {}
-                    authors = []
-                    for a in w.get("authorships") or []:
-                        authors.append({"name": (a.get("author") or {}).get("display_name") or a.get("raw_author_name") or "",
-                                        "aff": [i.get("display_name") for i in a.get("institutions") or [] if i.get("display_name")][:2]})
+                    authors = _oa_authors(w)
                     abstract = _strip_html(_abstract(w.get("abstract_inverted_index")))
                     if not title or len(abstract) < 120:
                         continue

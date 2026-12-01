@@ -90,6 +90,8 @@ def run_pipeline(full: bool = False) -> None:
 
         STATUS["step"] = "OpenAlex"
         openalex.enrich_pending(_stop, STATUS)
+        if others:
+            sources.refresh_affiliations(_stop, STATUS)   # once: affiliations saved before parents were folded in
         embed.INDEX.reload()
 
         STATUS["step"] = "Semantic Scholar"
