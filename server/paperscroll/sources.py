@@ -409,6 +409,23 @@ def code_label(code: str) -> str:
 # ------------------------------------------------------------------ full text in Europe PMC, looked up in advance
 
 EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+# Europe PMC holds life-science full text: for computer-science conferences and engineering journals it finds nothing
+# (0 of 1,290 ICML/NeurIPS/... papers), yet asking costs one request per 10 papers. Ask only where it can help.
+EPMC_FIELDS = {"生物 / 医学", "神经科学 / 认知", "综合", "化学"}
+
+
+def epmc_worthy(cat: str | None) -> bool:
+    """bioRxiv / medRxiv always; a curated journal if its field is one Europe PMC covers; never a conference.
+    A journal the reader added by search has no field: ask (the lookup is cheap per journal, a miss costs little)."""
+    cat = cat or ""
+    if not cat.startswith("journal."):
+        return True
+    sid = cat.split(".", 1)[1]
+    j = JOURNAL_BY_ID.get(sid)
+    if j:
+        return j.get("type") != "conference" and bool(EPMC_FIELDS & set(j.get("fields") or []))
+    v = (config.load().get("venues") or {}).get(sid) or {}
+    return v.get("type") != "conference"
 
 
 def resolve_fulltext(stop_event=None, status=None, batch: int = 10) -> int:
@@ -416,9 +433,11 @@ def resolve_fulltext(stop_event=None, status=None, batch: int = 10) -> int:
     of 10, so that opening a paper never waits for a search. Asked again after a week (deposits lag)."""
     stale = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
     con = db.connect()
-    rows = con.execute("SELECT id, doi FROM papers WHERE source IN ('biorxiv','medrxiv','journal') AND doi IS NOT NULL "
-                       "AND pmcid IS NULL AND (ft_at IS NULL OR ft_at < ?) ORDER BY published DESC", (stale,)).fetchall()
+    rows = con.execute("SELECT id, doi, primary_cat FROM papers WHERE source IN ('biorxiv','medrxiv','journal') "
+                       "AND doi IS NOT NULL AND pmcid IS NULL AND (ft_at IS NULL OR ft_at < ?) ORDER BY published DESC",
+                       (stale,)).fetchall()
     con.close()
+    rows = [r for r in rows if epmc_worthy(r["primary_cat"])]
     found = fails = 0
     with httpx.Client(headers={"User-Agent": UA}, timeout=60) as client:
         for i in range(0, len(rows), batch):

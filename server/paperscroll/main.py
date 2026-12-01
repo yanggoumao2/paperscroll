@@ -353,7 +353,10 @@ async def feed(f: FeedIn):
     for c in cards:
         c["explore"] = c["id"] in exp
         c["why"] = why.get(c["id"], {})
-    return {"cards": cards, "indexed": len(INDEX.ids), "job": jobs.STATUS}
+    out = {"cards": cards, "indexed": len(INDEX.ids), "job": jobs.STATUS}
+    if not cards:   # why it is empty: papers from the followed sources not embedded yet, or truly read through
+        out["pending"] = await asyncio.to_thread(rank.pending_followed)
+    return out
 
 
 @app.get("/api/recsys")

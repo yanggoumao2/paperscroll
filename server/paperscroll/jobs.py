@@ -1,4 +1,5 @@
-"""Background pipeline: arXiv ingest -> local embeddings -> index reload -> prune -> S2 enrichment.
+"""Background pipeline: arXiv / other sources ingest -> local embeddings -> prune -> index reload -> Europe PMC
+full-text lookup -> OpenAlex / S2 enrichment.
 Runs once at startup if needed, then at the configured local times (default 12:35 and 23:30)."""
 from __future__ import annotations
 
@@ -58,12 +59,13 @@ def run_pipeline(full: bool = False) -> None:
             since = (_utc(latest) - timedelta(days=3)) if (latest and not full) else now - timedelta(days=window)
             arxiv.ingest(old_cats, since, now, progress=prog)
 
-        if any(not sources.is_arxiv_cat(c) for c in all_cats):
+        others = any(not sources.is_arxiv_cat(c) for c in all_cats)
+        if others:
             STATUS["step"] = "bioRxiv / medRxiv / 期刊"
             sources.ingest_all(all_cats, window, full, progress=prog, status=STATUS)
-            STATUS["step"] = "Europe PMC 全文"
-            sources.resolve_fulltext(_stop, STATUS)
 
+        # embed before anything slow: a paper can only be recommended once it has an embedding, so with only
+        # journals followed the feed would stay empty until every later step finished
         STATUS["step"] = "embedding"
         embed.embed_pending(_stop, STATUS)
 
@@ -78,6 +80,10 @@ def run_pipeline(full: bool = False) -> None:
 
         STATUS["last_sync"] = datetime.now().isoformat(timespec="minutes")
         db.kv_set("last_sync", STATUS["last_sync"])
+
+        if others:   # which papers Europe PMC has as full text (for figures and reading); not needed to recommend
+            STATUS["step"] = "Europe PMC 全文"
+            sources.resolve_fulltext(_stop, STATUS)
 
         STATUS["step"] = "OpenAlex"
         openalex.enrich_pending(_stop, STATUS)

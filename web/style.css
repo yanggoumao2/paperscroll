@@ -231,6 +231,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
   text-align: center; padding: 40px 32px; gap: 14px; }
 .feed-msg .big { font-family: var(--serif); font-size: 30px; line-height: 1.1; color: var(--ink); }
 .feed-msg .small { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.feed-end { height: 100%; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 0 28px; text-align: center; border-top: 1px solid var(--rule); }
+.feed-end .big { font-family: var(--serif); font-size: 30px; line-height: 1.1; color: var(--ink); }
+.feed-end .small { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .offline-bar { position: absolute; z-index: 11; top: calc(var(--mast) + var(--safe-t)); left: 50%; transform: translateX(-50%);
   font-family: var(--mono); font-size: 11px; letter-spacing: .04em; background: var(--ochre); color: #fff; padding: 4px 10px; border-radius: 2px; }
 

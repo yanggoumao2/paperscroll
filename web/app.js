@@ -428,7 +428,7 @@
   }
 
   function appendCards(cards) {
-    $$(".card.skeleton", feedEl).forEach((x) => x.remove());
+    $$(".card.skeleton, .feed-end", feedEl).forEach((x) => x.remove());
     const frag = document.createDocumentFragment();
     for (const c of cards) {
       if (state.cards.some((x) => x.id === c.id)) continue;
@@ -481,13 +481,24 @@
       const r = await (pre || api("/api/feed", { method: "POST", body: { n: 6, pin: state.pin }, timeout: 40000 }));
       state.pin = null;
       if (state.offline) { state.offline = false; $(".offline-bar")?.remove(); }
-      if (!r.cards.length && !state.cards.length) {
-        feedEl.innerHTML = "";
+      if (!r.cards.length) {
         const j = r.job || {};
-        showMsg(r.indexed === 0
+        const html = r.indexed === 0
           ? `<div class="big">正在印刷第一期…</div><div class="small">${esc(j.step || "")} ${esc(j.ingest || "")} ${esc(j.embed || "")}<br>首次建库约 10–30 分钟</div><button class="btn ghost" id="retry">再试一次</button>`
-          : `<div class="big">这一期读完了</div><div class="small">在设置里放宽「时间」或「主题贴合」，或者重置已看记录</div><button class="btn ghost" id="retry">再试一次</button>`);
-        $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
+          : r.pending
+          ? `<div class="big">新来源正在排版</div><div class="small">你关注的来源还有 ${Number(r.pending).toLocaleString()} 篇正在建索引，建好就能刷到<br>${esc(j.step || "")} ${esc(j.embed || "")}</div><button class="btn ghost" id="retry">再试一次</button>`
+          : `<div class="big">这一期读完了</div><div class="small">在设置里放宽「时间」或「主题贴合」，或者重置已看记录</div><button class="btn ghost" id="retry">再试一次</button>`;
+        if (!state.cards.length) {
+          feedEl.innerHTML = "";
+          showMsg(html);
+          $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
+        } else {   // cards already shown: end the feed with a page that says why, instead of just stopping
+          $$(".card.skeleton, .feed-end", feedEl).forEach((x) => x.remove());
+          const end = document.createElement("div");
+          end.className = "feed-end"; end.innerHTML = html;
+          feedEl.appendChild(end);
+          $("#retry", end)?.addEventListener("click", () => { end.remove(); loadMore(); });
+        }
       } else {
         // first batch: wait for the first two figures (the loading card is showing meanwhile); later batches arrive
         // while the reader is still on earlier cards, so their next figures are fetched before they are reached

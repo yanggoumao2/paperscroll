@@ -149,6 +149,17 @@ def _outside_categories(con) -> set[str]:
     return set(_OUTSIDE["ids"]) - keep
 
 
+def pending_followed() -> int:
+    """Papers from followed categories still waiting for their embedding: not recommendable yet. Asked only when a
+    feed comes back empty, so the phone can say "N papers are being prepared" instead of just stopping."""
+    cats = set(config.load().get("categories") or [])
+    con = db.connect()
+    n = sum(1 for r in con.execute("SELECT categories FROM papers WHERE emb IS NULL")
+            if any(c in cats or c.split(".")[0] in cats for c in (r["categories"] or "").split()))
+    con.close()
+    return n
+
+
 def _excluded() -> set[str]:
     con = db.connect()
     ex = {r["id"] for r in con.execute("SELECT id FROM seen")} | \
