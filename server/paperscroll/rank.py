@@ -209,12 +209,14 @@ def _feed_v1(n: int = 6, window_days: int = 90, pin: str | None = None) -> tuple
     con.close()
 
     with INDEX.lock:
-        ids, M, pub, cites, acc = INDEX.ids, INDEX.M, INDEX.pub, INDEX.cites, INDEX.accepted
+        ids, M, pub, cites, acc, venue = INDEX.ids, INDEX.M, INDEX.pub, INDEX.cites, INDEX.accepted, INDEX.venue
     if not ids:
         return ([pin] if pin else []), set(), {}
+    from .sources import VENUE_DAYS
     now = time.time()
     age_days = (now - pub) / 86400.0
-    mask = age_days <= window_days
+    in_window = (age_days <= window_days) | (venue & (age_days <= max(window_days, VENUE_DAYS)))
+    mask = in_window.copy()
     mask &= np.array([i not in excluded for i in ids])
 
     if q is not None:
@@ -255,7 +257,7 @@ def _feed_v1(n: int = 6, window_days: int = 90, pin: str | None = None) -> tuple
     if fit == "strict" and q is not None:
         mask &= (semz > 1.0) | (bmv > 0.2)
         if mask.sum() < n:   # never return an empty feed just because the filter is strict
-            mask = (age_days <= window_days) & np.array([i not in excluded for i in ids])
+            mask = in_window & np.array([i not in excluded for i in ids])
 
     score = np.where(mask, score, -np.inf)
     n_explore = {"strict": 0, "balanced": 1, "broad": 2}.get(fit, 1) + (1 if nov == "surprise" else 0)

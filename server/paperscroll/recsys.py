@@ -349,13 +349,15 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
     prefs = profile["prefs"]
     fb = load_feedback()
     ints = interests(fb)
+    from .sources import VENUE_DAYS
     with INDEX.lock:
-        ids, M, pub = INDEX.ids, INDEX.M, INDEX.pub
+        ids, M, pub, venue = INDEX.ids, INDEX.M, INDEX.pub, INDEX.venue
     if not ids:
         return [], set(), {}
     N = len(ids)
     age = (time.time() - pub) / 86400.0
-    mask = (age <= window_days) & np.array([i not in excluded for i in ids])
+    in_window = (age <= window_days) | (venue & (age <= max(window_days, VENUE_DAYS)))
+    mask = in_window & np.array([i not in excluded for i in ids])
     if prefs.get("recency") == "newest" and (mask & (age <= 10)).sum() >= n * 3:
         mask &= age <= 10
 

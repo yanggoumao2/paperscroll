@@ -84,16 +84,17 @@ class Index:
         self.pub = np.zeros(0)          # unix seconds
         self.cites = np.zeros(0)
         self.accepted = np.zeros(0, dtype=np.float64)
+        self.venue = np.zeros(0, dtype=bool)   # from a followed journal / conference: kept for VENUE_DAYS
 
     def reload(self) -> None:
         from datetime import datetime
         from .enrich import comment_venue
         from .tiers import lookup
         con = db.connect()
-        rows = con.execute("SELECT id, emb, published, citations, comment, journal_ref, venue, oa_venue "
+        rows = con.execute("SELECT id, emb, published, citations, comment, journal_ref, venue, oa_venue, categories "
                            "FROM papers WHERE emb IS NOT NULL").fetchall()
         con.close()
-        ids, vecs, pub, cites, acc = [], [], [], [], []
+        ids, vecs, pub, cites, acc, ven = [], [], [], [], [], []
         for r in rows:
             ids.append(r["id"])
             vecs.append(np.frombuffer(r["emb"], dtype=np.float32))
@@ -102,6 +103,7 @@ class Index:
             except Exception:
                 pub.append(0.0)
             cites.append(r["citations"] or 0)
+            ven.append("journal." in (r["categories"] or ""))
             cv, a = comment_venue(r["comment"], r["journal_ref"])
             src = cv or r["venue"] or r["oa_venue"] or ""
             t = lookup(src) if src else {}
@@ -115,6 +117,7 @@ class Index:
             self.pub = np.array(pub)
             self.cites = np.array(cites, dtype=np.float64)
             self.accepted = np.array(acc, dtype=np.float64)
+            self.venue = np.array(ven, dtype=bool)
         self.ready.set()
         log.info("index reloaded: %d papers", len(ids))
 

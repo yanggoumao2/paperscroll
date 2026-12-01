@@ -45,8 +45,8 @@
 <div id="boot-splash" role="status" aria-live="polite">
   <div class="bs-t">Paper<i>Scroll</i></div>
   <div class="bs-bar"><i></i></div>
-  <div class="bs-msg">已连上电脑，正在加载…</div>
-  <div class="bs-help">电脑响应有点慢。电脑刚开机、PaperScroll 刚启动或正在同步论文时会慢一些；不在同一个 Wi-Fi、经 Tailscale 中转时也会慢。</div>
+  <div class="bs-msg">正在加载…</div>
+  <div class="bs-help">加载较慢，服务可能正在启动或同步。</div>
   <button type="button" onclick="location.reload()">重新连接</button>
 </div>
 <script>
@@ -57,8 +57,8 @@
     var t1 = setTimeout(function () { el.classList.add("slow"); }, 5000);
     var t2 = setTimeout(function () {
       el.classList.add("stuck");
-      msg.textContent = "还在等电脑回应…";
-      el.querySelector(".bs-help").textContent = "确认电脑开着、PaperScroll 在运行（托盘里有图标）。不在同一个 Wi-Fi 时，手机上的 Tailscale 要保持连接。也可以点下面重新连接。";
+      msg.textContent = "服务器无响应";
+      el.querySelector(".bs-help").textContent = "请检查电脑端 PaperScroll 是否运行及网络连接。";
     }, 15000);
   })();
 </script>
@@ -106,9 +106,9 @@
     <div class="settings">
       <section id="connect-section" class="hidden">
         <h2>手机连接</h2>
-        <label>用手机相机扫这个二维码，就能和这台电脑配对。安卓会打开（或提示安装）PaperScroll App；iPhone/iPad 在 Safari 里打开后点「分享」→「添加到主屏幕」。</label>
+        <label>用手机相机扫码配对。iPhone / iPad 可在 Safari 中「添加到主屏幕」。</label>
         <div id="c-qr" class="qr"></div>
-        <div class="pair-code"><span>或者在 App 里输入配对码</span><b id="c-code">—</b><span class="muted">10 分钟内有效</span></div>
+        <div class="pair-code"><span>配对码</span><b id="c-code">—</b><span class="muted">10 分钟内有效</span></div>
         <div id="c-list" class="connect-list">…</div>
         <div id="ts-wizard" class="ts-wizard"></div>
         <p class="hint"><b>安卓 App</b>：<a href="https://github.com/yanggoumao2/paperscroll/releases/latest" target="_blank" rel="noopener">GitHub 下载</a><span id="c-apk"></span></p>
@@ -123,33 +123,28 @@
         <label>按你的类目推荐（点一下加入课题）</label>
         <div id="s-topic-sugg" class="ob-examples"></div>
         <div id="prefs" class="prefs"></div>
-        <button id="s-save-profile" class="btn">保存并换一批</button>
       </section>
       <section>
         <h2>翻译</h2>
-        <label>只在你需要时翻译：点卡片右上角「译」翻译这一篇，或长按选中一段文字只翻译选中的部分。</label>
+        <label>卡片右上角「译」翻译整篇，选中文字可只翻译所选部分。</label>
         <div class="row"><span>译成</span><select id="s-tr-lang"></select></div>
-        <label for="s-deepl">DeepL API key（免费版即可，留空不修改）</label>
+        <label for="s-deepl">DeepL API key</label>
         <input id="s-deepl" type="password" placeholder="deepl.com/your-account/keys">
         <div class="key-state" id="k-deepl"></div>
         <div id="s-tr-usage" class="status-box">…</div>
-        <button id="s-tr-save" class="btn">保存</button>
       </section>
       <section>
         <h2>AI 工具</h2>
-        <label>检测这台电脑上装好的 Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode、Ollama 等。开启后，在全文里选中句子或点公式，可以让它解释；只在你点「解释」时才调用，用的是你自己账号的额度。论文内容会发给你选的工具（Ollama、LM Studio 在本机运行）。</label>
+        <label>在全文中选中句子或点公式，可用本机的 Codex、Claude Code、Gemini CLI、Ollama 等工具解释。仅在点「解释」时调用，使用你自己账号的额度；所选内容会发送给该工具（Ollama、LM Studio 在本机运行）。</label>
         <div class="row"><span>使用 AI 工具</span><div class="seg" id="s-ai-on"><button data-v="0">关闭</button><button data-v="1">开启</button></div></div>
         <div id="s-ai-why" class="key-state"></div>
         <div class="row"><span>默认使用</span><select id="s-agent-default"></select></div>
         <div id="s-agents" class="agent-list">…</div>
-        <div class="btn-row">
-          <button id="s-agent-save" class="btn">保存</button>
-          <button id="s-agent-refresh" class="btn ghost">重新检测</button>
-        </div>
+        <button id="s-agent-refresh" class="btn ghost small">重新检测</button>
       </section>
       <section>
         <h2>推荐系统学到的</h2>
-        <label>根据你的喜欢、收藏、笔记、看图、精读、点链接和「不想看」学习，越刷越准。不看停留时间（屏幕开着人走开了不算）；很快划走的会稍微少推。</label>
+        <label>根据喜欢、收藏、笔记、看图、精读和「不想看」学习，不计停留时间。</label>
         <div id="s-recsys" class="status-box">…</div>
         <button id="s-recsys-reset" class="btn ghost">重置推荐系统</button>
       </section>
@@ -158,25 +153,25 @@
         <div class="row"><span>版面</span><div class="seg" id="s-theme"><button data-v="auto">跟随系统</button><button data-v="paper">纸面</button><button data-v="night">夜读</button></div></div>
         <div class="row"><span>信息量</span><div class="seg" id="s-density"><button data-v="min">精简</button><button data-v="std">标准</button><button data-v="full">详读</button></div></div>
         <div class="row"><span>字号</span><input type="range" id="s-font" min="14" max="21" step="1" aria-label="字号"><b id="s-font-v" class="font-v"></b></div>
-        <label>精简：只看方法一句、图更大；标准：问题/方法/结果 + 摘要其余；详读：文字优先完整显示，图让位，机构全列</label>
+        <label>精简：一句方法 + 大图；标准：问题、方法、结果；详读：完整文字与全部机构</label>
       </section>
       <section>
         <h2>论文库</h2>
         <div id="s-status" class="status-box">…</div>
-        <label>同步这些 arXiv 类目（点 × 删除）</label>
+        <label>关注的类目与来源</label>
         <div id="s-cats" class="chips"></div>
-        <button id="s-cat-pick" class="btn ghost small">＋ 添加类目（按领域浏览）</button>
-        <div class="row"><span>保留最近</span><select id="s-window"><option>30</option><option>60</option><option>90</option><option>180</option><option>365</option></select><span>天</span></div>
-        <label for="s-oakey">OpenAlex API key（可选，免费，留空不修改）</label>
-        <input id="s-oakey" type="password" placeholder="openalex.org/settings/api 免费申请，补全更快">
+        <button id="s-cat-pick" class="btn ghost small">＋ 添加或修改</button>
+        <div class="row"><span>预印本保留</span><select id="s-window"><option>30</option><option>60</option><option>90</option><option>180</option><option>365</option></select><span>天</span></div>
+        <label>期刊与会议按年度出版，至少保留一年</label>
+        <label for="s-oakey">OpenAlex API key（可选）</label>
+        <input id="s-oakey" type="password" placeholder="openalex.org/settings/api">
         <div class="key-state" id="k-openalex"></div>
         <div class="status-box" id="s-oa-usage">…</div>
         <button id="s-oa-check" class="btn ghost small">检查 OpenAlex key 和额度</button>
-        <label for="s-s2key">Semantic Scholar API key（可选，留空不修改）</label>
-        <input id="s-s2key" type="password" placeholder="有 key 才有 TL;DR">
+        <label for="s-s2key">Semantic Scholar API key（可选）</label>
+        <input id="s-s2key" type="password" placeholder="用于 TL;DR 摘要">
         <div class="key-state" id="k-s2"></div>
         <div class="btn-row">
-          <button id="s-save-lib" class="btn">保存</button>
           <button id="s-sync" class="btn ghost">立即同步</button>
           <button id="s-reset-seen" class="btn ghost">重置已看</button>
         </div>
@@ -184,21 +179,21 @@
       <section>
         <h2>存储空间</h2>
         <div id="s-storage" class="status-box">…</div>
-        <label>配图、全文和 AI 对话超过期限或上限会自动删除；喜欢、收藏、写过笔记的论文一律保留</label>
+        <label>配图、全文和 AI 对话超期或超出上限时自动清理；喜欢、收藏和有笔记的论文始终保留。</label>
         <button id="s-clean" class="btn ghost small">清理缓存</button>
       </section>
       <section id="server-section">
         <h2>连接</h2>
-        <label for="s-server">这台手机连接的电脑</label>
+        <label for="s-server">服务器地址</label>
         <input id="s-server" placeholder="http://100.x.y.z:8766" inputmode="url">
-        <button id="s-save-server" class="btn ghost">保存并重连</button>
+        <button id="s-save-server" class="btn ghost">重新连接</button>
       </section>
       <section id="about-section">
         <h2>关于与更新</h2>
         <div class="row"><span>版本</span><b id="s-version">—</b></div>
         <div id="s-update" class="status-box">…</div>
         <div class="btn-row"><button id="s-check-update" class="btn ghost">检查更新</button><button id="s-do-update" class="btn hidden">立即更新</button></div>
-        <label>更新只替换程序：论文库、喜欢、收藏、笔记和设置都保留，不会重建，装好后自动重新打开。</label>
+        <label>更新不影响论文库、收藏、笔记和设置。</label>
       </section>
       <p class="colophon">PaperScroll · 数据来自 arXiv、arXiv HTML、OpenAlex 与 Semantic Scholar<br>会议级别：CCF 推荐目录、CORE 排名<br>卡片只转述原文，以原文为准</p>
     </div>
@@ -224,11 +219,11 @@
     <div class="onboard-box">
       <div class="kicker">PaperScroll · 创刊号</div>
       <h1 class="ob-title">Read the frontier,<br><em>one swipe</em> at a time.</h1>
-      <p class="ob-sub">像刷短视频一样刷 arXiv。两步就好：选你的领域，再用一句英文写你在研究什么。</p>
-      <div class="ob-step"><b>1</b>你的领域<span>可多选。决定从 arXiv 同步哪些类目，之后可在设置里细调</span></div>
+      <p class="ob-sub">选择领域，写一句研究方向，即可开始。</p>
+      <div class="ob-step"><b>1</b>你的领域<span>可多选，之后可在设置中调整</span></div>
       <div class="ob-fields" id="ob-fields"></div>
       <p class="hint ob-note hidden" id="ob-note"></p>
-      <div class="ob-step"><b>2</b>你在研究什么<span>点下面的建议就行，也可以自己写一句英文；留空则按所选类目推荐。刷的过程中会按你的喜好继续调整</span></div>
+      <div class="ob-step"><b>2</b>你在研究什么<span>建议用英文；留空则按所选领域推荐</span></div>
       <textarea id="o-topic" rows="4" placeholder="robot manipulation, especially VLA models and diffusion policies for bimanual tasks"></textarea>
       <div class="ob-examples" id="ob-examples"></div>
       <input id="o-keywords" placeholder="子方向关键词（可选）">

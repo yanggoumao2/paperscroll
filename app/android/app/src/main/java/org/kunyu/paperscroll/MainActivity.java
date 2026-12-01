@@ -3,7 +3,13 @@ package org.kunyu.paperscroll;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebView;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
@@ -30,6 +36,32 @@ public class MainActivity extends BridgeActivity {
         useSavedServer();
         super.onCreate(savedInstanceState);
         lockTextZoom();
+        fitKeyboard();
+    }
+
+    /**
+     * Android 15 draws apps edge to edge, and then the keyboard no longer shrinks the window: it covered the text
+     * box being typed in. Give the WebView a bottom margin as tall as the keyboard, so the page gets shorter and its
+     * focused field stays in view, as on a normal resizing window. Insets still reach the WebView unchanged (the
+     * page keeps its safe areas); the listener sits on its parent.
+     */
+    private void fitKeyboard() {
+        if (bridge == null || bridge.getWebView() == null) return;
+        final WebView wv = bridge.getWebView();
+        final View host = (View) wv.getParent();
+        ViewCompat.setOnApplyWindowInsetsListener(host, (v, insets) -> {
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            ViewGroup.LayoutParams lp = wv.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
+                if (m.bottomMargin != ime.bottom) {
+                    m.bottomMargin = ime.bottom;
+                    wv.setLayoutParams(m);
+                }
+            }
+            return ViewCompat.onApplyWindowInsets(v, insets);
+        });
+        ViewCompat.requestApplyInsets(host);
     }
 
     /** Opened from the pairing page in a browser (paperscroll://pair?…): pair, then start over with it. */

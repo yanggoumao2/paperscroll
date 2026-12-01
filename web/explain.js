@@ -218,7 +218,7 @@
   }
   function formula(eq) {
     if (!ready()) return false;
-    if (!eq.id) { toast("这个公式没有编号，暂时不能解释"); return true; }
+    if (!eq.id) { toast("该公式无法解释"); return true; }
     const tag = eq.dataset.tag || "";
     const it = saved(eq.id);
     if (it) { show({ ...it.unit, el: eq }); return true; }
@@ -327,17 +327,35 @@
   const goBtn = (k) => (k ? `<button class="rd-btn ex-go" data-go="${esc(k)}">${esc(placeName(k))}</button>` : "");
   const meta = (r) => `${esc(r.provider)}${r.model ? " · " + esc(r.model) : ""} · ${r.ts && Date.now() / 1000 - r.ts > 60 ? "已保存的结果" : r.seconds + " 秒"}`;
 
+  // the saved explanation of this unit, whose follow-up questions and answers are shown again with it
+  const sameUnit = (a, b) => a.anchor === b.anchor && a.kind === b.kind && JSON.stringify(a.range || null) === JSON.stringify(b.range || null) && a.text === b.text;
+  const histOf = (u) => hist.find((h) => h.unit && sameUnit(h.unit, u));
+  function qaItem(q) {
+    const item = document.createElement("div");
+    item.className = "ex-qi";
+    item.innerHTML = `<div class="ex-q">${esc(q)}</div><div class="ex-a ex-wait">${esc(tool())} 正在回答…</div>`;
+    return item;
+  }
+  function qaFill(a, r) {
+    a.classList.toggle("ex-wait", false);
+    a.innerHTML = `${rich(r.out.answer)} ${(r.out.where || []).map(goBtn).join("")}<div class="ex-meta">${meta(r)}</div>`;
+    $$(".m", a).forEach((m) => R.renderMath(m));
+  }
+
   function show(u) {
     const src = u.kind === "eq" ? `<div class="ex-src eq-src"><span class="m" data-tex="${esc(u.text)}"></span> ${esc(u.tag || "")}</div>`
-      : `<div class="ex-src">${rich(u.text)}${u.cut ? '<div class="muted">（一次只解释一段，已截到本段结尾）</div>' : ""}</div>`;
+      : `<div class="ex-src">${rich(u.text)}${u.cut ? '<div class="muted">（已截取至段落末尾）</div>' : ""}</div>`;
     R.showPop(`<div class="ex" data-k="${Date.now()}"><div class="pop-k">AI 解释</div>${src}
       <div class="ex-out"><div class="ex-wait">${esc(tool())} 正在看…</div></div>
       <div class="ex-qa"></div>
-      <form class="ex-ask hidden"><input name="q" maxlength="500" placeholder="追问：用你自己的话问这${u.kind === "eq" ? "个公式" : "几句"}" autocomplete="off"><button class="rd-btn">问</button></form></div>`);
+      <form class="ex-ask hidden"><input name="q" maxlength="500" placeholder="追问" autocomplete="off"><button class="rd-btn">问</button></form></div>`);
     const box = $(".rd-pop .ex"); if (!box) return;
     $$(".m", box).forEach((m) => R.renderMath(m));
     const alive = () => box.isConnected;
     const out = $(".ex-out", box), form = $(".ex-ask", box), qa = $(".ex-qa", box);
+    for (const x of histOf(u)?.qa || []) {   // asked before: the conversation as it was
+      const item = qaItem(x.q); qa.appendChild(item); qaFill($(".ex-a", item), { ...x, ts: x.ts || 1 });
+    }
     const fill = (res) => {
       const o = res.out || {};
       out.innerHTML = `<div class="ex-plain">${rich(o.plain)}</div>
@@ -347,14 +365,12 @@
       $$(".m", out).forEach((m) => R.renderMath(m));
       form.classList.remove("hidden");
       answered = true;
-      if (res.unit && !hist.some((h) => h.unit && h.unit.anchor === res.unit.anchor && JSON.stringify(h.unit.range) === JSON.stringify(res.unit.range))) {
-        hist.push(res); markDone();
-      }
+      if (res.unit && !histOf(res.unit)) { hist.push({ ...res, qa: [] }); markDone(); }
     };
-    const fail = (e) => { out.innerHTML = `<div class="ex-err">没能解释：${esc(e.message || e)}</div><button class="rd-btn" data-retry>再试一次</button>`; };
+    const fail = (e) => { out.innerHTML = `<div class="ex-err">解释失败：${esc(e.message || e)}</div><button class="rd-btn" data-retry>再试一次</button>`; };
     const run = (regen) => {
       out.innerHTML = `<div class="ex-wait">${esc(tool())} 正在看…</div>`;
-      ask(u, { regen: !!regen }, alive, (s) => { const w = $(".ex-wait", out); if (w) w.textContent = `${tool()} 正在看… ${s} 秒（关掉也会继续，做完后点带虚线的句子查看）`; })
+      ask(u, { regen: !!regen }, alive, (s) => { const w = $(".ex-wait", out); if (w) w.textContent = `${tool()} 正在解释… ${s} 秒`; })
         .then((r) => { if (r && alive()) fill(r); }).catch((e) => { if (alive()) fail(e); });
     };
     out.addEventListener("click", (e) => {
@@ -365,17 +381,17 @@
       e.preventDefault();
       const q = form.q.value.trim(); if (!q) return;
       form.q.value = "";
-      const item = document.createElement("div");
-      item.className = "ex-qi";
-      item.innerHTML = `<div class="ex-q">${esc(q)}</div><div class="ex-a ex-wait">${esc(tool())} 正在回答…</div>`;
+      const item = qaItem(q);
       qa.appendChild(item);
+      item.scrollIntoView({ block: "nearest" });
       const a = $(".ex-a", item);
-      ask(u, { question: q }, alive, (s) => { a.textContent = `${tool()} 正在回答… ${s} 秒`; })
+      // waited for even after this window is closed: reopening the sentence then shows the answer
+      ask(u, { question: q }, () => true, (s) => { if (alive()) a.textContent = `${tool()} 正在回答… ${s} 秒`; })
         .then((r) => {
-          if (!r || !alive()) return;
-          a.classList.remove("ex-wait");
-          a.innerHTML = `${rich(r.out.answer)} ${(r.out.where || []).map(goBtn).join("")}<div class="ex-meta">${meta(r)}</div>`;
-          $$(".m", a).forEach((m) => R.renderMath(m));
+          if (!r) return;
+          const h = histOf(u);
+          if (h && !(h.qa || []).some((x) => x.q === q)) (h.qa = h.qa || []).push({ q, out: r.out, provider: r.provider, model: r.model, seconds: r.seconds, ts: r.ts });
+          if (alive()) qaFill(a, r);
         })
         .catch((e) => { if (alive()) { a.classList.remove("ex-wait"); a.innerHTML = `<span class="ex-err">${esc(e.message || e)}</span>`; } });
     });
@@ -384,7 +400,7 @@
 
   function cleared() {
     mark(null); unit = null; hideBtn();
-    if (answered && closedTips < 2) { closedTips++; toast("已收起。点带虚线的句子或公式可以再打开"); }
+    if (answered && closedTips < 2) { closedTips++; toast("点带虚线的句子可再次查看"); }
     answered = false;
   }
   window.psExplain = { refresh, formula, tapSentence, cleared, on: ready, _sentences: sentences };

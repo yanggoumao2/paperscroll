@@ -251,21 +251,37 @@ def cached(h: str) -> dict | None:
 
 
 def history(pid: str) -> list[dict]:
-    """Explanations already made for this paper (not follow-up questions), oldest first: the reader marks them, and a
-    tap on a marked sentence or formula shows the saved answer again."""
+    """Explanations already made for this paper, oldest first, each with the follow-up questions asked about it and
+    their answers ("qa", oldest first): the reader marks them, and a tap on a marked sentence or formula shows the
+    saved answer and the conversation again."""
     con = db.connect()
     try:
-        rows = con.execute("SELECT out FROM ai_cache WHERE pid=? AND kind IN ('sent','eq') ORDER BY ts", (pid,)).fetchall()
+        rows = con.execute("SELECT kind, out FROM ai_cache WHERE pid=? AND kind IN ('sent','eq','ask') ORDER BY ts",
+                           (pid,)).fetchall()
     finally:
         con.close()
-    out = []
+    key = lambda u: (u.get("kind"), u.get("anchor"), json.dumps(u.get("range")), u.get("text"))
+    out, by = [], {}
+    asks = []
     for r in rows:
         try:
             j = json.loads(r["out"])
         except ValueError:
             continue
-        if j.get("unit") and j["unit"].get("anchor"):
+        u = j.get("unit") or {}
+        if not u.get("anchor"):
+            continue
+        if r["kind"] == "ask":
+            asks.append(j)
+        else:
+            j["qa"] = []
             out.append(j)
+            by[key(u)] = j
+    for a in asks:
+        it = by.get(key(a["unit"]))
+        if it is not None and a["unit"].get("question"):
+            it["qa"].append({"q": a["unit"]["question"], "out": a.get("out") or {}, "provider": a.get("provider"),
+                             "model": a.get("model"), "seconds": a.get("seconds"), "ts": a.get("ts")})
     return out
 
 

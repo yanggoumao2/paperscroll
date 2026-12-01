@@ -260,6 +260,7 @@ def openalex_check(k: KeyCheckIn):
 @app.put("/api/config")
 def put_config(c: ConfigIn):
     cfg = config.load()
+    before = (list(cfg.get("categories") or []), cfg.get("window_days"))
     if c.categories is not None:
         cats = [x.strip() for x in c.categories if x.strip()]
         bad = [x for x in cats if not CAT_RE.match(x)]
@@ -289,7 +290,8 @@ def put_config(c: ConfigIn):
             raise HTTPException(400, "unsupported language")
         cfg["translate_lang"] = c.translate_lang
     config.save(cfg)
-    jobs.trigger()
+    if (cfg["categories"], cfg["window_days"]) != before:   # settings save as they change: sync only when needed
+        jobs.trigger()
     return status()
 
 

@@ -51,7 +51,7 @@ def usage() -> dict:
     window = int(config.load().get("window_days", 90))
     lib = sum(_size(Path(str(config.DB_PATH) + s)) for s in ("", "-wal", "-shm"))
     parts = [
-        {"key": "library", "label": "论文库", "bytes": lib, "note": f"只保留最近 {window} 天，更早的自动删除"},
+        {"key": "library", "label": "论文库", "bytes": lib, "note": f"预印本保留 {window} 天，期刊与会议保留 {max(window, 365)} 天"},
         {"key": "model", "label": "检索模型", "bytes": _size(config.MODEL_DIR) + _size(d / "hf"), "note": "固定大小"},
         {"key": "figs", "label": "卡片配图", "bytes": _size(config.FIG_DIR), "limit": figures.FIG_MAX,
          "note": f"{figures.FIG_KEEP_DAYS} 天没看过的自动删除"},

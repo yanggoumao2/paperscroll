@@ -72,9 +72,11 @@ def run_pipeline(full: bool = False) -> None:
 
         STATUS["step"] = "pruning"
         cutoff = (now - timedelta(days=window + 2)).isoformat()
-        with db.writer() as w:
-            w.execute("DELETE FROM papers WHERE published < ? AND id NOT IN "
-                      "(SELECT id FROM interactions WHERE liked=1 OR saved=1 OR comment IS NOT NULL)", (cutoff,))
+        venue_cut = (now - timedelta(days=max(window, sources.VENUE_DAYS) + 2)).isoformat()
+        with db.writer() as w:   # journal / conference papers (and arXiv papers accepted at one) keep a year
+            w.execute("DELETE FROM papers WHERE published < (CASE WHEN categories LIKE '%journal.%' THEN ? ELSE ? END) "
+                      "AND id NOT IN (SELECT id FROM interactions WHERE liked=1 OR saved=1 OR comment IS NOT NULL)",
+                      (venue_cut, cutoff))
         embed.INDEX.reload()
         from . import storage
         storage.housekeeping()   # figures, full texts, AI conversations: each within its limit

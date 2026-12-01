@@ -149,7 +149,7 @@
   const hi = (s) => esc(hyph(s || "")).replace(/(?:(?:&gt;|[+~≈])?\d+(?:\.\d+)?\s?(?:%|×|x\b|-fold|\s?pp\b|\s?(?:percentage )?points\b))|\bstate-of-the-art\b|\bSOTA\b/gi, (m) => `<b class="num">${m}</b>`);
   const pct = (t) => (t < 1 ? "&lt;1%" : Math.round(t) + "%");
   function whyHTML(c) {
-    if (c.explore) return `<span class="w-ex">邻近领域</span>换换口味，离你常看的方向不远`;
+    if (c.explore) return `<span class="w-ex">邻近领域</span>与你常看的方向相关`;
     const w = c.why || {}, bits = [];
     if (w.reason === "interest" && w.label) bits.push(`你常看 <i>${esc(w.label)}</i>`);
     else if (w.reason === "session") bits.push(w.label ? `接着刚才的 <i>${esc(w.label)}</i>` : "接着你刚才在看的");
@@ -238,7 +238,7 @@
   function skeletonHTML(first) {
     return `<article class="card skeleton">
       <div class="folio"><span class="no">No.····</span><span class="grow"></span></div>
-      ${first ? `<div class="sk-msg" role="status"><span class="sk-t">正在从电脑取今天的论文…</span><span class="sk-help"></span>
+      ${first ? `<div class="sk-msg" role="status"><span class="sk-t">正在加载…</span><span class="sk-help"></span>
         <button class="btn ghost small hidden" id="sk-retry">再试一次</button></div>` : ""}
       <div class="sk" style="height:34%;margin-top:4px"></div>
       <div class="sk" style="height:30px;width:92%"></div><div class="sk" style="height:30px;width:70%"></div>
@@ -484,10 +484,10 @@
       if (!r.cards.length) {
         const j = r.job || {};
         const html = r.indexed === 0
-          ? `<div class="big">正在印刷第一期…</div><div class="small">${esc(j.step || "")} ${esc(j.ingest || "")} ${esc(j.embed || "")}<br>首次建库约 10–30 分钟</div><button class="btn ghost" id="retry">再试一次</button>`
+          ? `<div class="big">正在建立论文库</div><div class="small">${esc(j.step || "")} ${esc(j.ingest || "")} ${esc(j.embed || "")}<br>首次建库约 10–30 分钟</div><button class="btn ghost" id="retry">再试一次</button>`
           : r.pending
-          ? `<div class="big">新来源正在排版</div><div class="small">你关注的来源还有 ${Number(r.pending).toLocaleString()} 篇正在建索引，建好就能刷到<br>${esc(j.step || "")} ${esc(j.embed || "")}</div><button class="btn ghost" id="retry">再试一次</button>`
-          : `<div class="big">这一期读完了</div><div class="small">在设置里放宽「时间」或「主题贴合」，或者重置已看记录</div><button class="btn ghost" id="retry">再试一次</button>`;
+          ? `<div class="big">正在更新</div><div class="small">还有 ${Number(r.pending).toLocaleString()} 篇正在建立索引<br>${esc(j.step || "")} ${esc(j.embed || "")}</div><button class="btn ghost" id="retry">再试一次</button>`
+          : `<div class="big">已经看完了</div><div class="small">可在设置中增加预印本保留天数、放宽主题贴合或重置已看</div><button class="btn ghost" id="retry">再试一次</button>`;
         if (!state.cards.length) {
           feedEl.innerHTML = "";
           showMsg(html);
@@ -515,10 +515,10 @@
           state.offline = true;
           appendCards(cache);
           const bar = document.createElement("div");
-          bar.className = "offline-bar"; bar.textContent = "OFFLINE · 连不上电脑，显示缓存";
+          bar.className = "offline-bar"; bar.textContent = "离线 · 显示缓存";
           $("#view-feed").appendChild(bar);
         } else {
-          showMsg(`<div class="big">连不上电脑</div><div class="small">${esc(server() || location.origin)}<br>确认手机 Tailscale 已连接、电脑开机</div><button class="btn ghost" id="retry">重试</button>`);
+          showMsg(`<div class="big">无法连接</div><div class="small">${esc(server() || location.origin)}</div><button class="btn ghost" id="retry">重试</button>`);
           $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
         }
       } else {
@@ -531,12 +531,12 @@
     clearTimeout(waitHints.t1); clearTimeout(waitHints.t2);
     waitHints.t1 = setTimeout(() => {
       const h = $(".sk-help", feedEl); if (!h) return;
-      h.textContent = "电脑正在挑选，稍等。电脑刚启动、正在同步或经 Tailscale 中转时，第一批会慢一些。";
+      h.textContent = "加载较慢，服务可能正在启动或同步";
     }, 6000);
     waitHints.t2 = setTimeout(() => {
       const t = $(".sk-t", feedEl), h = $(".sk-help", feedEl), b = $("#sk-retry"); if (!t) return;
-      t.textContent = "电脑还没回应";
-      h.textContent = "确认电脑开着、PaperScroll 在运行；不在同一个 Wi-Fi 时手机的 Tailscale 要保持连接。";
+      t.textContent = "服务器无响应";
+      h.textContent = "";
       b.classList.remove("hidden");
       b.onclick = () => location.reload();
     }, 20000);
@@ -887,7 +887,7 @@
 
   function openNote(c, btn) {
     openSheet(`<div class="kicker">Marginalia · 笔记</div><h3>${esc(c.title)}</h3>
-      <textarea id="note-text" rows="5" placeholder="写点想法，会出现在书房和导出里">${esc(c.note)}</textarea>
+      <textarea id="note-text" rows="5" placeholder="笔记">${esc(c.note)}</textarea>
       <div class="btn-row" style="margin-top:12px"><button class="btn" id="note-save">保存</button><button class="btn ghost" id="note-cancel">取消</button></div>`);
     $("#note-cancel").onclick = closeSheet;
     $("#note-save").onclick = () => {
@@ -1025,7 +1025,7 @@
   function renderLibrary(cards, offline) {
     const list = $("#lib-list");
     if (!cards.length) {
-      list.innerHTML = `<div class="empty">${offline ? "连不上电脑，也没有缓存" : { like: "还没有喜欢的论文。<br>刷论文时双击卡片试试。", save: "书架还空着。", note: "还没写过笔记。", hidden: "没有被标为不感兴趣的论文。" }[libKind]}</div>`;
+      list.innerHTML = `<div class="empty">${offline ? "无法连接，且没有缓存" : { like: "还没有喜欢的论文", save: "还没有收藏", note: "还没有笔记", hidden: "没有标为不感兴趣的论文" }[libKind]}</div>`;
       return;
     }
     list.innerHTML = cards.map((c, i) => `
@@ -1084,7 +1084,7 @@
   }
   $("#s-clean")?.addEventListener("click", async (e) => {
     const b = e.currentTarget;
-    if (!confirm("删除配图、全文缓存和 AI 对话（喜欢、收藏、写过笔记的论文保留）。再看到这些论文时会重新下载。继续？")) return;
+    if (!confirm("清理配图、全文缓存和 AI 对话？喜欢、收藏和有笔记的论文不受影响。")) return;
     b.disabled = true; b.textContent = "清理中…";
     try { const r = await api("/api/storage/clean", { method: "POST", timeout: 120000 }); renderStorage(r); toast("已清理"); }
     catch (err) { toast("清理失败：" + err.message); }
@@ -1107,12 +1107,12 @@
       api("/api/storage").then(renderStorage).catch(() => { $("#s-storage").textContent = "—"; });
       loadAgents(false);
       if (!native && !phone) api("/api/connect").then(renderConnect).catch(() => {});
-    } catch { $("#s-status").textContent = "连不上电脑端"; }
+    } catch { $("#s-status").textContent = "无法连接"; }
     $("#s-server").value = server() || (native ? location.origin : DEFAULT_SERVER);
     $("#server-section").classList.toggle("hidden", !native);
     if (shell2) {   // the address lives in the app; changing it goes back to the setup page
       $("#s-server").readOnly = true;
-      $("#s-save-server").textContent = "重新配对 / 换一台电脑";
+      $("#s-save-server").textContent = "重新配对";
     }
   }
   // which keys are saved (last 4 characters) and how much of the OpenAlex budget is used
@@ -1120,14 +1120,14 @@
     const k = s.keys || {};
     for (const [id, v] of [["openalex", k.openalex], ["s2", k.s2], ["deepl", k.deepl]]) {
       const el = $("#k-" + id); if (!el) continue;
-      el.innerHTML = v ? `<b>已保存</b> <code>${esc(v)}</code> · 要换就填新的再保存` : "<span>未设置</span>";
+      el.innerHTML = v ? `<b>已保存</b> <code>${esc(v)}</code>` : "<span>未设置</span>";
       el.classList.toggle("on", !!v);
     }
     const u = s.openalex_usage; if (!u) return;
     const srv = u.server && (u.server.remaining || u.server.limit)
       ? `<br>OpenAlex 报告：剩余 ${esc(u.server.remaining ?? "?")}${u.server.limit ? ` / ${esc(u.server.limit)}` : ""}（${esc(u.server.at || "")}）` : "";
     $("#s-oa-usage").innerHTML = `今天已用 ${u.used} / ${u.cap} 次请求（每次补 ${u.papers_per_request} 篇）` +
-      (u.has_key ? " · 用你的 key" : " · 没有 key，用共享免费额度") + srv;
+      (u.has_key ? " · 使用你的 key" : " · 使用共享额度") + srv;
   }
   $("#s-oa-check").addEventListener("click", async () => {
     $("#s-oa-usage").textContent = "正在检查…";
@@ -1135,7 +1135,7 @@
     try {
       const r = await api("/api/openalex/check", { method: "POST", body: typed ? { key: typed } : {} });
       const st = await api("/api/status"); renderKeys(st);
-      $("#s-oa-usage").innerHTML = (r.ok ? (typed ? "这个 key 可以用（还没保存，点下面「保存」）<br>" : "key 正常<br>") : `<b>${esc(r.error)}</b><br>`) + $("#s-oa-usage").innerHTML;
+      $("#s-oa-usage").innerHTML = (r.ok ? "key 可用<br>" : `<b>${esc(r.error)}</b><br>`) + $("#s-oa-usage").innerHTML;
     } catch (e) { $("#s-oa-usage").textContent = "检查失败：" + e.message; }
   });
   function renderStatus(s) {
@@ -1147,7 +1147,7 @@
       引用/出处补全：OpenAlex ${(s.oa_enriched || 0).toLocaleString()} · S2 ${s.s2_enriched.toLocaleString()}${j.openalex ? `<br>OpenAlex：${esc(j.openalex)}` : ""}<br>
       最新 ${esc((s.newest || "—").slice(0, 10))} · 上次同步 ${esc(j.last_sync || "—")}<br>
       每天 ${esc(s.sync_times.join(" / "))} 自动更新 · 状态 ${st}
-      ${s.has_openalex_key ? "" : "<br>未设 OpenAlex key：用共享免费额度，每天补约 2 万篇"}`;
+      ${s.has_openalex_key ? "" : "<br>未设置 OpenAlex key：使用共享额度"}`;
   }
   // 手机连接: a QR code that pairs a phone with this computer (only shown in a desktop browser)
   function renderConnect(c) {
@@ -1158,7 +1158,7 @@
     renderTsWizard(c);
     if (!c.pair_url) {
       $("#c-qr").innerHTML = "";
-      $("#c-list").innerHTML = `<p class="hint">手机还连不到这台电脑：让手机和电脑连同一个 Wi-Fi，或者按下面的步骤开启 Tailscale。</p>`;
+      $("#c-list").innerHTML = `<p class="hint">没有可供手机连接的地址。请连接同一 Wi-Fi，或开启 Tailscale 远程访问。</p>`;
       return;
     }
     if (window.qrcode) {
@@ -1167,7 +1167,7 @@
     }
     $("#c-list").innerHTML = list.map((a) => `<div class="addr"><code>${esc(a.url)}</code><span>${esc(a.how)}</span></div>`).join("");
     fetch("/download/PaperScroll.apk", { method: "HEAD" }).then((r) => {
-      if (r.ok) $("#c-apk").innerHTML = ` · 或<a href="/download/PaperScroll.apk">从这台电脑下载</a>`;
+      if (r.ok) $("#c-apk").innerHTML = ` · <a href="/download/PaperScroll.apk">本机下载</a>`;
     }).catch(() => {});
   }
   // 在外面也能用: Tailscale step by step. Buttons only in the desktop app's own window; elsewhere the steps are text.
@@ -1179,16 +1179,16 @@
     const n = done.filter(Boolean).length;
     const step = (i, title, ok, body) => `<li class="${ok ? "ok" : ""}"><b>${ok ? "✓" : i}</b><div><div class="ts-t">${title}</div>${ok ? "" : body}</div></li>`;
     const btn = (id, label, ghost) => d ? `<button class="btn small${ghost ? " ghost" : ""}" id="${id}">${label}</button>` : "";
-    const state = c.tailscale_state === "NeedsLogin" ? "（已安装，还没登录）" : c.tailscale_state === "Stopped" ? "（Tailscale 已停止，打开 Tailscale 应用或点登录）" : "";
-    host.innerHTML = `<h3>在外面也能用 <span>Tailscale · ${n === 3 ? "电脑这边已就绪" : `电脑这边 ${n}/3`}</span></h3>
-      <p class="hint">同一个 Wi-Fi 下不需要这些。想在实验室、路上也能刷，电脑和手机都装上免费的 Tailscale 并登录同一个账号，它会在两台设备之间建一条加密的私人通道（不经过公网，也不需要公网 IP）。</p>
+    const state = c.tailscale_state === "NeedsLogin" ? "（未登录）" : c.tailscale_state === "Stopped" ? "（已停止）" : "";
+    host.innerHTML = `<h3>远程访问 <span>Tailscale · ${n === 3 ? "已就绪" : `${n}/3`}</span></h3>
+      <p class="hint">不在同一 Wi-Fi 时，通过 Tailscale 加密连接。电脑和手机需登录同一账号。</p>
       <ol class="ts-steps">
-        ${step(1, "电脑：安装 Tailscale", done[0], `<p>${d ? "" : `下载：<a href="${TS_DL[c.os] || "https://tailscale.com/download"}" target="_blank" rel="noopener">${TS_DL[c.os] || "tailscale.com/download"}</a>，装好后回到这里。`}</p>${btn("ts-dl", "下载 Tailscale")} ${btn("ts-re1", "装好了，重新检测", true)}`)}
-        ${step(2, "电脑：登录 Tailscale" + state, done[1], `<p>${d ? "点下面的按钮会在浏览器里打开登录页（可以用 Google / Microsoft / GitHub 账号）。" : "打开 Tailscale 应用登录，或在终端运行 <code>tailscale up</code>。"}</p>${btn("ts-login", "登录 Tailscale")} ${btn("ts-re2", "登录好了，重新检测", true)}`)}
-        ${step(3, "电脑：开启外网访问", done[2], `<p>${c.tailscale_taken ? "Tailscale 的 8766 端口已经转发到别的程序，PaperScroll 没有改动它。" : d ? "把 PaperScroll 通过 Tailscale 共享给你自己的设备（只有登录同一账号的设备能连）。" : `在终端运行：<code>tailscale serve --bg --tcp=8766 tcp://127.0.0.1:${c.port}</code>`}</p>${c.tailscale_error ? `<p class="err">${esc(c.tailscale_error)}</p>` : ""}${c.tailscale_taken ? "" : btn("ts-serve", "开启外网访问")}`)}
-        <li><b>4</b><div><div class="ts-t">手机：安装 Tailscale，登录同一个账号</div>
-          <p>iPhone / iPad：<a href="https://apps.apple.com/app/tailscale/id1470499037" target="_blank" rel="noopener">App Store</a> · 安卓：<a href="https://play.google.com/store/apps/details?id=com.tailscale.ipn" target="_blank" rel="noopener">Google Play</a>，没有 Google Play 的手机用 <a href="https://pkgs.tailscale.com/stable/#android" target="_blank" rel="noopener">官方 APK</a></p></div></li>
-        <li><b>5</b><div><div class="ts-t">手机：重新扫一次上面的二维码</div><p>${done[2] ? "二维码里已经带上 Tailscale 地址；以后不在同一个 Wi-Fi 时，App 会自动改用它。" : "做完前 3 步后二维码会带上 Tailscale 地址。"}</p></div></li>
+        ${step(1, "安装 Tailscale", done[0], `<p>${d ? "" : `下载：<a href="${TS_DL[c.os] || "https://tailscale.com/download"}" target="_blank" rel="noopener">${TS_DL[c.os] || "tailscale.com/download"}</a>`}</p>${btn("ts-dl", "下载 Tailscale")} ${btn("ts-re1", "重新检测", true)}`)}
+        ${step(2, "登录 Tailscale" + state, done[1], `<p>${d ? "" : "在 Tailscale 应用中登录，或运行 <code>tailscale up</code>。"}</p>${btn("ts-login", "登录 Tailscale")} ${btn("ts-re2", "重新检测", true)}`)}
+        ${step(3, "开启远程访问", done[2], `<p>${c.tailscale_taken ? "Tailscale 8766 端口已被其他程序占用。" : d ? "仅同一账号下的设备可以访问。" : `运行：<code>tailscale serve --bg --tcp=8766 tcp://127.0.0.1:${c.port}</code>`}</p>${c.tailscale_error ? `<p class="err">${esc(c.tailscale_error)}</p>` : ""}${c.tailscale_taken ? "" : btn("ts-serve", "开启")}`)}
+        <li><b>4</b><div><div class="ts-t">手机安装 Tailscale 并登录同一账号</div>
+          <p>iPhone / iPad：<a href="https://apps.apple.com/app/tailscale/id1470499037" target="_blank" rel="noopener">App Store</a> · 安卓：<a href="https://play.google.com/store/apps/details?id=com.tailscale.ipn" target="_blank" rel="noopener">Google Play</a>，或 <a href="https://pkgs.tailscale.com/stable/#android" target="_blank" rel="noopener">官方 APK</a></p></div></li>
+        <li><b>5</b><div><div class="ts-t">手机重新扫码配对</div></div></li>
       </ol><p class="hint ts-msg" id="ts-msg"></p>`;
     if (!d) return;
     const refresh = async () => { renderConnect(await api("/api/connect")); };
@@ -1201,18 +1201,18 @@
       const r = await d.tailscale_login();
       if (!r.ok) { msg(r.error); return; }
       if (r.already) { msg("已经登录"); refresh(); return; }
-      msg("已在浏览器打开登录页。登录完成后点「登录好了，重新检测」。");
+      msg("已在浏览器打开登录页");
     });
     $("#ts-serve")?.addEventListener("click", async () => {
       msg("正在开启…");
       const r = await d.tailscale_enable();
-      msg(r.result === "started" || r.result === "already" ? "已开启。手机装好 Tailscale 后重新扫码。" : r.result === "taken" ? "8766 端口已被别的转发占用，没有改动。" : "开启失败：" + (r.error || r.result));
+      msg(r.result === "started" || r.result === "already" ? "已开启" : r.result === "taken" ? "8766 端口已被占用" : "开启失败：" + (r.error || r.result));
       refresh();
     });
   }
 
   $("#c-reset").addEventListener("click", async () => {
-    if (!confirm("取消所有手机和浏览器的配对？它们需要重新扫码。")) return;
+    if (!confirm("取消所有设备的配对？")) return;
     try { await api("/api/connect/reset", { method: "POST" }); toast("已重置，请重新扫码"); renderConnect(await api("/api/connect")); }
     catch (e) { toast("重置失败：" + e.message); }
   });
@@ -1266,7 +1266,9 @@
   }
   $("#s-ai-on").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
+    if (b.classList.contains("on")) return;
     $$("#s-ai-on button").forEach((x) => x.classList.toggle("on", x === b));
+    saveAgents();
   });
   async function testAgent(btn) {
     const id = btn.closest(".agent").dataset.id, out = btn.nextElementSibling;
@@ -1285,7 +1287,8 @@
     btn.disabled = false;
   }
   $("#s-agent-refresh").addEventListener("click", () => loadAgents(true));
-  $("#s-agent-save").addEventListener("click", async () => {
+  // AI settings save as they change: the switch, the default tool, each tool's model
+  async function saveAgents() {
     const models = {};
     $$("#s-agents .agent").forEach((a) => { const s = $(".agent-model", a); if (s) models[a.dataset.id] = s.value; });
     const on = ($("#s-ai-on button.on") || {}).dataset?.v === "1";
@@ -1294,9 +1297,11 @@
       if (on !== aiOn) body.enabled = on;
       renderAgents(await api("/api/agents/settings", { method: "PUT", body, timeout: 60000 }));
       window.psExplain?.refresh();
-      toast("已保存");
+      savedMark($("#s-agents"));
     } catch (e) { toast("保存失败：" + e.message); }
-  });
+  }
+  $("#s-agent-default").addEventListener("change", saveAgents);
+  $("#s-agents").addEventListener("change", (e) => { if (e.target.closest(".agent-model")) saveAgents(); });
 
   function renderTranslate(t) {
     $("#s-tr-lang").innerHTML = Object.entries(t.langs).map(([k, v]) => `<option value="${esc(k)}" ${k === t.lang ? "selected" : ""}>${esc(v)}</option>`).join("");
@@ -1305,21 +1310,12 @@
       : u && u.limit ? `DeepL 本月已用 ${u.used.toLocaleString()} / ${u.limit.toLocaleString()} 字符（每篇约 1,500）`
       : "DeepL key 已设置";
   }
-  $("#s-tr-save").addEventListener("click", async () => {
-    const body = { translate_lang: $("#s-tr-lang").value };
-    const k = $("#s-deepl").value.trim(); if (k) body.deepl_api_key = k;
-    try {
-      await api("/api/config", { method: "PUT", body }); $("#s-deepl").value = "";
-      state.cards.forEach((c) => { c._tr = null; });
-      toast("已保存"); renderTranslate(await api("/api/translate/info")); renderKeys(await api("/api/status"));
-    } catch (e) { toast("保存失败：" + e.message); }
-  });
-    function renderRecsys(r) {
+  function renderRecsys(r) {
     if (r.version === "v1") { $("#s-recsys").textContent = "当前使用旧版推荐（只用课题和喜欢）"; return; }
     const ints = r.interests || [];
     $("#s-recsys").innerHTML = (ints.length
       ? ints.map((x) => `· ${esc(x.label || "未命名")} <span class="muted">${x.papers} 篇</span>`).join("<br>")
-      : "还在了解你：多刷几篇，看得久的、点开图或精读的会被记住") +
+      : "暂无足够的反馈") +
       `<br>已记录 ${esc(String(r.signals || 0))} 篇论文的反馈`;
   }
   // 关于与更新: the desktop app installs updates itself; phones and browsers show the computer's version
@@ -1331,7 +1327,7 @@
       $("#s-check-update").classList.remove("hidden");
     } else {
       $("#s-update").innerHTML = native || phone
-        ? "手机上看到的是电脑里的 PaperScroll：在电脑的 PaperScroll 里更新，手机这边自动用上新界面"
+        ? "随电脑端更新"
         : `新版本在 <a href="https://github.com/yanggoumao2/paperscroll/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>`;
       $("#s-check-update").classList.add("hidden");
     }
@@ -1353,17 +1349,17 @@
     const tick = setInterval(async () => {
       const u = await d.update_progress();
       $("#s-update").textContent = u.state === "downloading" ? `正在下载 ${Math.round(u.progress * 100)}%`
-        : u.state === "installing" ? "下载完成，正在安装，PaperScroll 会关闭并自动重新打开…" : "正在准备…";
+        : u.state === "installing" ? "正在安装，完成后自动重启…" : "正在准备…";
     }, 500);
     const r = await d.update_now();
     if (!r.ok) { clearInterval(tick); $("#s-update").textContent = "更新没有完成：" + r.error; $("#s-do-update").disabled = false; }
   });
 
   $("#s-recsys-reset").addEventListener("click", async () => {
-    if (!confirm("清空推荐系统从你的阅读中学到的东西（看图、精读、快速划走、「不想看」标记），从你写的课题重新开始？\n喜欢、收藏、笔记会保留。")) return;
+    if (!confirm("重置推荐系统学到的偏好？喜欢、收藏和笔记不受影响。")) return;
     try {
       await api("/api/recsys/reset", { method: "POST" });
-      toast("已重置，接下来按你的课题重新推荐");
+      toast("已重置");
       api("/api/recsys").then(renderRecsys).catch(() => {});
       refreshFeed(true);
     } catch (e) { toast("重置失败：" + e.message); }
@@ -1387,6 +1383,7 @@
     const t = $("#s-topic");
     if (b.classList.contains("auto")) t.value = topicFromCats(cats);
     else t.value = t.value.trim() ? t.value.trim() + "; " + b.textContent : b.textContent;
+    saveProfile.now();
   });
   const CAT_NAMES = Object.fromEntries((window.ARXIV_CATS || []).flatMap((g) => g.items.map(([k, , zh]) => [k, zh])));
   const CONFS = new Set((window.ARXIV_CATS || []).flatMap((g) => g.items.filter(([, en]) => en === "Conference").map(([k]) => k)));
@@ -1402,100 +1399,129 @@
     renderTopicSugg();
     $("#s-cats").innerHTML = cats.map((c, i) => `<span class="chip"><b>${esc(catCode(c))}</b>${CAT_NAMES[c] ? `<span class="cn">${esc(CAT_NAMES[c])}</span>` : ""}<button data-i="${i}" aria-label="删除 ${esc(c)}">×</button></span>`).join("");
   }
-  // all arXiv categories by field, searchable in Chinese, English or by code
+  // the picker: preprint categories and journals / conferences on two tabs. A ticked row is highlighted; tapping it
+  // again removes it. Every change is saved by itself (a moment later, so several taps make one save).
+  const isVenue = (k) => k.startsWith("journal.");
+  let pickTab = "pre";
   function openCatPicker() {
-    if (!catsLoaded) { toast("正在读取设置，稍等"); return; }
+    if (!catsLoaded) { toast("正在读取设置"); return; }
     const FIELDS = window.ARXIV_FIELDS || [];
-    openSheet(`<h3>选择类目与来源</h3>
-      <p class="hint">arXiv 类目、bioRxiv / medRxiv 学科、各领域的顶级会议和期刊都在这里。勾选想看的，点「完成」后再点论文库里的「保存」开始同步。选得越多，同步越慢、占用空间越大。</p>
-      <div class="cp-label">按研究方向一键添加</div>
-      <div class="ob-fields cp-fields">${FIELDS.map((f, i) => `<button data-f="${i}">${esc(f.name)}</button>`).join("")}</div>
-      <div class="cp-label">按学科推荐会议和期刊（OpenAlex 近三年统计）</div>
-      <div class="cp-sf"><select id="cp-field" aria-label="学科大类"><option value="">选择学科大类…</option></select><select id="cp-sub" aria-label="细分领域" disabled><option value="">再选细分领域…</option></select></div>
-      <div id="cp-sres" class="cat-picker"></div>
-      <div class="cp-label">搜索任意期刊或会议（OpenAlex）</div>
-      <div class="cp-venue"><input id="cp-vq" placeholder="输入名称，例如 IEEE Transactions on Geoscience / SIGMOD" autocomplete="off"><button class="btn ghost small" id="cp-vgo">搜索</button></div>
-      <div id="cp-vres" class="cat-picker"></div>
-      <div class="cp-label">或者逐个挑选</div>
-      <div class="cp-jump">${(window.ARXIV_CATS || []).map((g, i) => `<button data-g="${i}">${esc(g.zh)}</button>`).join("")}</div>
-      <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO / 神经科学 / Nature / CVPR" autocomplete="off">
-      <div id="cp-list" class="cat-picker"></div>
-      <div class="cp-done"><span id="cp-n" class="muted"></span><button class="btn ghost small" id="cp-clear">全部清空</button><button class="btn" id="cp-ok">完成</button></div>`);
-    const list = $("#cp-list");
-    const draw = () => {
-      const q = $("#cp-q").value.trim().toLowerCase();
-      list.innerHTML = (window.ARXIV_CATS || []).map((g, gi) => {
-        const items = g.items.filter(([k, en, zh]) => !q || k.toLowerCase().includes(q) || en.toLowerCase().includes(q) || zh.includes(q));
-        return items.length ? `<section id="cp-g${gi}"><h4>${esc(g.zh)}<span>${esc(g.en)}</span><em class="cp-bulk"><button data-all="${gi}">全选</button><button data-none="${gi}">清空</button></em></h4>${items.map(([k, en, zh]) =>
-          `<label class="cp-item"><input type="checkbox" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}><code>${esc(catCode(k))}</code><span class="zh">${esc(zh)}</span><span class="en">${esc(en)}</span></label>`).join("")}</section>` : "";
-      }).join("") || `<p class="empty">没有匹配的类目</p>`;
-      $("#cp-n").textContent = `已选 ${cats.length} 个`;
+    const GROUPS = (window.ARXIV_CATS || []).map((g, gi) => ({ ...g, gi, venue: g.items.every(([k]) => isVenue(k)) }));
+    const vmeta = new Map();   // venue code -> OpenAlex record, for venues from search or suggestions
+    const mine = new Set(cats.filter(isVenue));   // followed venues, kept listed after an untick so it can be undone
+    openSheet(`<h3>类目与来源</h3>
+      <div class="seg cp-tabs"><button data-t="pre">预印本</button><button data-t="venue">期刊与会议</button></div>
+      <div class="cp-pane" data-t="pre">
+        <div class="cp-label">研究方向（整组选择）</div>
+        <div class="ob-fields cp-fields" data-t="pre"></div>
+        <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO / 神经科学" autocomplete="off">
+        <div class="cp-jump">${GROUPS.filter((g) => !g.venue).map((g) => `<button data-g="${g.gi}">${esc(g.zh)}</button>`).join("")}</div>
+        <div id="cp-list" class="cat-picker"></div>
+      </div>
+      <div class="cp-pane" data-t="venue">
+        <div class="cp-label">已关注</div>
+        <div id="cp-mine" class="cat-picker"></div>
+        <div class="cp-label">按学科推荐（OpenAlex 近三年统计）</div>
+        <div class="cp-sf"><select id="cp-field" aria-label="学科大类"><option value="">学科大类</option></select><select id="cp-sub" aria-label="细分领域" disabled><option value="">细分领域</option></select></div>
+        <div id="cp-sres" class="cat-picker"></div>
+        <div class="cp-label">搜索期刊或会议</div>
+        <div class="cp-venue"><input id="cp-vq" placeholder="例如 IEEE Transactions on Geoscience / SIGMOD" autocomplete="off"><button class="btn ghost small" id="cp-vgo">搜索</button></div>
+        <div id="cp-vres" class="cat-picker"></div>
+        <div class="cp-label">常用期刊与会议</div>
+        <div class="ob-fields cp-fields" data-t="venue"></div>
+        <div id="cp-vlist" class="cat-picker"></div>
+      </div>
+      <div class="cp-done"><span id="cp-n" class="muted"></span><button class="btn" id="cp-ok">完成</button></div>`);
+    const root = $("#sheet-content");
+    const fieldCats = (f, t) => f.cats.filter((k) => isVenue(k) === (t === "venue"));
+    const fieldOn = (f, t) => { const cs = fieldCats(f, t); return cs.length > 0 && cs.every((k) => cats.includes(k)); };
+    const item = (k, code, zh, en) => `<label class="cp-item"><input type="checkbox" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}>` +
+      `<code>${esc(code)}</code><span class="zh">${esc(zh)}</span>${en ? `<span class="en">${esc(en)}</span>` : ""}</label>`;
+    const venueRow = (v, note) => {
+      const k = "journal." + v.id, tier = [v.ccf && "CCF-" + v.ccf, v.core && "CORE " + v.core].filter(Boolean).join(" · ");
+      vmeta.set(k, v);
+      return item(k, v.type === "conference" ? "会议" : "期刊", v.short && v.short !== v.name ? `${v.short} · ${v.name}` : v.name,
+        [v.publisher, note(v), tier, v.oa ? "开放获取" : ""].filter(Boolean).join(" · "));
     };
-    draw();
-    $("#cp-q").addEventListener("input", draw);
-    $(".cp-jump").addEventListener("click", (e) => {
+    const drawFields = () => $$(".cp-fields", root).forEach((host) => {
+      const t = host.dataset.t;
+      host.innerHTML = FIELDS.map((f, i) => fieldCats(f, t).length
+        ? `<button data-f="${i}" class="${fieldOn(f, t) ? "on" : ""}" aria-pressed="${fieldOn(f, t)}">${esc(f.name)}</button>` : "").join("");
+    });
+    const drawPre = () => {
+      const q = $("#cp-q").value.trim().toLowerCase();
+      $("#cp-list").innerHTML = GROUPS.filter((g) => !g.venue).map((g) => {
+        const items = g.items.filter(([k, en, zh]) => !q || k.toLowerCase().includes(q) || en.toLowerCase().includes(q) || zh.includes(q));
+        return items.length ? `<section id="cp-g${g.gi}"><h4>${esc(g.zh)}<span>${esc(g.en)}</span></h4>${items.map(([k, en, zh]) => item(k, catCode(k), zh, en)).join("")}</section>` : "";
+      }).join("") || `<p class="empty">没有匹配的类目</p>`;
+    };
+    const drawVenues = () => {
+      $("#cp-vlist").innerHTML = GROUPS.filter((g) => g.venue).map((g) =>
+        `<section><h4>${esc(g.zh.replace(/^(会议与期刊|期刊) · /, ""))}</h4>${g.items.map(([k]) => item(k, catCode(k), CAT_NAMES[k] || k, "")).join("")}</section>`).join("");
+    };
+    const drawMine = () => {
+      for (const k of cats) if (isVenue(k)) mine.add(k);
+      $("#cp-mine").innerHTML = mine.size ? [...mine].map((k) => item(k, catCode(k), CAT_NAMES[k] || k, "")).join("")
+        : `<p class="empty">还没有关注期刊或会议</p>`;
+    };
+    const count = () => {
+      const v = cats.filter(isVenue).length;
+      $("#cp-n").textContent = `预印本 ${cats.length - v} 个 · 期刊与会议 ${v} 个`;
+    };
+    // after any change: the same code may be listed twice (a suggestion and the common list), keep them in step
+    const changed = () => {
+      $$("input[type=checkbox]", root).forEach((x) => { x.checked = cats.includes(x.value); });
+      drawFields(); count(); renderCats(); saveCatsSoon();
+    };
+    const add = (k) => {
+      if (!cats.includes(k)) cats.push(k);
+      const v = vmeta.get(k);
+      if (v) { venueMeta[v.id] = { name: v.short || v.name, type: v.type }; learnVenues({ [k]: { name: v.short || v.name, type: v.type } }); }
+    };
+    const tab = (t) => {
+      pickTab = t;
+      $$(".cp-tabs button", root).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+      $$(".cp-pane", root).forEach((p) => p.classList.toggle("hidden", p.dataset.t !== t));
+      if (t === "venue") drawMine();
+    };
+    drawFields(); drawPre(); drawVenues(); count(); tab(pickTab);
+    $(".cp-tabs", root).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tab(b.dataset.t); });
+    $("#cp-q").addEventListener("input", drawPre);
+    $(".cp-jump", root).addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
-      if ($("#cp-q").value) { $("#cp-q").value = ""; draw(); }
+      if ($("#cp-q").value) { $("#cp-q").value = ""; drawPre(); }
       $("#cp-g" + b.dataset.g)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     });
-    $(".cp-fields").addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      const f = FIELDS[+b.dataset.f]; let added = 0;
-      for (const k of f.cats) if (!cats.includes(k)) { cats.push(k); added++; }
-      draw(); renderCats();
-      toast(added ? `已加入 ${f.name} 的 ${added} 个类目${f.sparse ? "（这个领域的预印本还没全部接入）" : ""}` : `${f.name} 的类目都已选上`);
+    // a field: tap to add all its categories, tap again to remove them (keeping those another selected field needs)
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest(".cp-fields button"); if (!b) return;
+      const t = b.closest(".cp-fields").dataset.t, f = FIELDS[+b.dataset.f], cs = fieldCats(f, t);
+      if (fieldOn(f, t)) {
+        const keep = new Set(FIELDS.filter((g) => g !== f && fieldOn(g, t)).flatMap((g) => fieldCats(g, t)));
+        cats = cats.filter((k) => !cs.includes(k) || keep.has(k));
+      } else cs.forEach(add);
+      changed();
     });
-    list.addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-all], button[data-none]"); if (!b) return;
-      e.preventDefault();
-      const codes = [...$$(`#cp-g${b.dataset.all ?? b.dataset.none} input[type=checkbox]`, list)].map((x) => x.value);
-      if (b.dataset.all !== undefined) codes.forEach((k) => { if (!cats.includes(k)) cats.push(k); });
-      else cats = cats.filter((k) => !codes.includes(k));
-      draw(); renderCats();
+    root.addEventListener("change", (e) => {
+      const x = e.target; if (x.type !== "checkbox" || !x.value) return;
+      if (x.checked) add(x.value); else cats = cats.filter((k) => k !== x.value);
+      changed();
     });
-    $("#cp-clear").addEventListener("click", () => { cats = []; draw(); renderCats(); });
-    list.addEventListener("change", (e) => {
-      const k = e.target.value; if (!k) return;
-      if (e.target.checked) { if (!cats.includes(k)) cats.push(k); } else cats = cats.filter((x) => x !== k);
-      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
-    });
-    // a journal or conference from OpenAlex as a row to tick, with its CCF / CORE level when ranked
-    const venueRow = (v, i, note) => {
-      const k = "journal." + v.id, tier = [v.ccf && "CCF-" + v.ccf, v.core && "CORE " + v.core].filter(Boolean).join(" · ");
-      return `<label class="cp-item"><input type="checkbox" data-v="${i}" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}>` +
-        `<code>${v.type === "conference" ? "会议" : "期刊"}</code><span class="zh">${esc(v.short && v.short !== v.name ? `${v.short} · ${v.name}` : v.name)}</span>` +
-        `<span class="en">${esc([v.publisher, note(v), tier, v.oa ? "开放获取" : ""].filter(Boolean).join(" · "))}</span></label>`;
-    };
-    const follow = (v, on) => {
-      const k = "journal." + v.id;
-      if (on) {
-        if (!cats.includes(k)) cats.push(k);
-        venueMeta[v.id] = { name: v.short || v.name, type: v.type };
-        learnVenues({ [k]: { name: v.short || v.name, type: v.type } });
-      } else cats = cats.filter((x) => x !== k);
-    };
-    const onTick = (list) => (e) => {
-      const v = list()[+e.target.dataset.v]; if (!v) return;
-      follow(v, e.target.checked);
-      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
-    };
     // any journal or conference in OpenAlex: the most active first
     const vres = $("#cp-vres");
-    let found = [];
     const vsearch = async () => {
       const q = $("#cp-vq").value.trim(); if (q.length < 2) return;
       vres.innerHTML = `<p class="empty">搜索中…</p>`;
+      let found;
       try { found = (await api("/api/venues/search?q=" + encodeURIComponent(q), { timeout: 30000 })).items; }
       catch (err) { vres.innerHTML = `<p class="empty">搜索失败：${esc(err.message)}</p>`; return; }
-      vres.innerHTML = found.length ? found.map((v, i) => venueRow(v, i, (x) => `近两年 ${x.recent} 篇`)).join("") : `<p class="empty">OpenAlex 里没有找到</p>`;
+      vres.innerHTML = found.length ? found.map((v) => venueRow(v, (x) => `近两年 ${x.recent} 篇`)).join("") : `<p class="empty">没有找到</p>`;
     };
     $("#cp-vgo").addEventListener("click", vsearch);
     $("#cp-vq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); vsearch(); } });
-    vres.addEventListener("change", onTick(() => found));
     // the leading venues of a research field (OpenAlex's 26 fields / 252 subfields): the first ones ticked at once
     const SUGGEST_ON = 10;
     const sres = $("#cp-sres"), fSel = $("#cp-field"), sSel = $("#cp-sub");
-    let suggested = [];
     (async () => {
       try { venueFields = venueFields || (await api("/api/venues/fields", { timeout: 20000 })).fields; }
       catch { fSel.innerHTML = `<option value="">学科列表读取失败</option>`; return; }
@@ -1504,40 +1530,73 @@
     fSel.addEventListener("change", () => {
       const f = venueFields && venueFields[+fSel.value];
       sSel.disabled = !f; sres.innerHTML = "";
-      sSel.innerHTML = `<option value="">再选细分领域…</option>` + (f ? f.subfields.map((s) => `<option value="${s.id}">${esc(s.zh)} · ${esc(s.en)}</option>`).join("") : "");
+      sSel.innerHTML = `<option value="">细分领域</option>` + (f ? f.subfields.map((s) => `<option value="${s.id}">${esc(s.zh)} · ${esc(s.en)}</option>`).join("") : "");
     });
     sSel.addEventListener("change", async () => {
       const id = sSel.value; if (!id) { sres.innerHTML = ""; return; }
-      sres.innerHTML = `<p class="empty">正在统计这个领域的论文都发在哪里…（第一次约 10 秒）</p>`;
+      sres.innerHTML = `<p class="empty">正在统计…</p>`;
+      let suggested;
       try { suggested = (await api("/api/venues/suggest?subfield=" + id, { timeout: 60000 })).items; }
-      catch (err) { sres.innerHTML = `<p class="empty">没能取到：${esc(err.message)}</p>`; return; }
+      catch (err) { sres.innerHTML = `<p class="empty">读取失败：${esc(err.message)}</p>`; return; }
       if (sSel.value !== id) return;
-      let added = 0;
-      suggested.slice(0, SUGGEST_ON).forEach((v) => { if (!cats.includes("journal." + v.id)) { follow(v, true); added++; } });
       sres.innerHTML = suggested.length
-        ? `<p class="hint">按该领域近三年被引论文所在的会议和期刊排序。前 ${SUGGEST_ON} 个已勾选，不需要的取消即可。</p>` +
-          suggested.map((v, i) => venueRow(v, i, (x) => `该领域近三年 ${x.in_field} 篇`)).join("")
-        : `<p class="empty">这个领域在 OpenAlex 里没有足够的数据</p>`;
-      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
-      if (added) toast(`已勾选 ${added} 个会议和期刊`);
+        ? `<p class="hint">按该领域近三年被引论文所在的会议和期刊排序，已勾选前 ${SUGGEST_ON} 个</p>` +
+          suggested.map((v) => venueRow(v, (x) => `该领域近三年 ${x.in_field} 篇`)).join("")
+        : `<p class="empty">这个领域的数据不足</p>`;
+      suggested.slice(0, SUGGEST_ON).forEach((v) => add("journal." + v.id));
+      changed();
     });
-    sres.addEventListener("change", onTick(() => suggested));
-    $("#cp-ok").addEventListener("click", () => { closeSheet(); renderCats(); toast("记得点「保存」开始同步"); });
+    $("#cp-ok").addEventListener("click", () => { closeSheet(); saveCats(); });
   }
   $("#s-cat-pick").addEventListener("click", openCatPicker);
-  $("#s-cats").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { cats.splice(+b.dataset.i, 1); renderCats(); } });
-  $("#s-save-profile").addEventListener("click", async () => {
-    await api("/api/profile", { method: "PUT", body: { topic: $("#s-topic").value, keywords: $("#s-keywords").value, prefs: readPrefs($("#prefs")) } });
-    toast("已更新");
-    refreshFeed(true); showView("feed");
-  });
-  $("#s-save-lib").addEventListener("click", async () => {
-    if (!cats.length) { toast("至少选一个类目"); return; }
-    const body = { categories: cats, window_days: +$("#s-window").value, venues: venueMeta };
-    const key = $("#s-s2key").value.trim(); if (key) body.s2_api_key = key;
-    const oak = $("#s-oakey").value.trim(); if (oak) body.openalex_api_key = oak;
-    try { const s = await api("/api/config", { method: "PUT", body }); $("#s-s2key").value = ""; $("#s-oakey").value = ""; renderStatus(s); toast("已保存，后台开始同步"); }
-    catch (e) { toast("保存失败：" + e.message); }
+  $("#s-cats").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { cats.splice(+b.dataset.i, 1); renderCats(); saveCatsSoon(); } });
+
+  // ---------------------------------------------------------------- settings save themselves
+  // text after a short pause, choices at once; "已保存" shows briefly next to the section title
+  const debounce = (fn, ms) => { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.now = () => { clearTimeout(t); fn(); }; return d; };
+  let feedStale = false;   // the topic or sources changed: the feed gets a new batch when it is shown next
+  function savedMark(el) {
+    const h = el && el.closest("section")?.querySelector("h2"); if (!h) return;
+    h.classList.remove("saved"); void h.offsetWidth; h.classList.add("saved");
+    clearTimeout(h._saved); h._saved = setTimeout(() => h.classList.remove("saved"), 1800);
+  }
+  async function putConfig(body, el) {
+    try { const s = await api("/api/config", { method: "PUT", body }); savedMark(el); return s; }
+    catch (e) { toast("保存失败：" + e.message); return null; }
+  }
+  const saveProfile = debounce(async () => {
+    try {
+      await api("/api/profile", { method: "PUT", body: { topic: $("#s-topic").value, keywords: $("#s-keywords").value, prefs: readPrefs($("#prefs")) } });
+      feedStale = true; savedMark($("#s-topic"));
+    } catch (e) { toast("保存失败：" + e.message); }
+  }, 800);
+  $("#s-topic").addEventListener("input", saveProfile);
+  $("#s-keywords").addEventListener("input", saveProfile);
+  $("#prefs").addEventListener("click", (e) => { if (e.target.closest(".seg button")) saveProfile.now(); });
+  let savedCats = "";
+  async function saveCats() {
+    if (!catsLoaded) return;
+    const key = JSON.stringify([cats, $("#s-window").value]);
+    if (key === savedCats) return;
+    if (!cats.length) { toast("至少保留一个类目"); return; }
+    const s = await putConfig({ categories: cats, window_days: +$("#s-window").value, venues: venueMeta }, $("#s-cats"));
+    if (s) { savedCats = key; feedStale = true; renderStatus(s); }
+  }
+  const saveCatsSoon = debounce(saveCats, 1200);
+  $("#s-window").addEventListener("change", saveCats);
+  // API keys: saved when the field is left with something in it; the field then shows the saved key's last digits
+  for (const [sel, name] of [["#s-oakey", "openalex_api_key"], ["#s-s2key", "s2_api_key"], ["#s-deepl", "deepl_api_key"]]) {
+    $(sel).addEventListener("change", async () => {
+      const v = $(sel).value.trim(); if (!v) return;
+      const s = await putConfig({ [name]: v }, $(sel));
+      if (!s) return;
+      $(sel).value = ""; renderKeys(s);
+      if (name === "deepl_api_key") { state.cards.forEach((c) => { c._tr = null; }); api("/api/translate/info").then(renderTranslate).catch(() => {}); }
+    });
+  }
+  $("#s-tr-lang").addEventListener("change", async () => {
+    if (!(await putConfig({ translate_lang: $("#s-tr-lang").value }, $("#s-tr-lang")))) return;
+    state.cards.forEach((c) => { c._tr = null; });
   });
   $("#s-sync").addEventListener("click", async () => { const r = await api("/api/sync", { method: "POST" }); toast(r.started ? "已开始同步" : "已经在同步了"); setTimeout(loadSettings, 800); });
   $("#s-reset-seen").addEventListener("click", async () => { await api("/api/reset_seen", { method: "POST" }); toast("已重置"); refreshFeed(true); });
@@ -1556,7 +1615,9 @@
   function showView(v) {
     $$(".view").forEach((x) => x.classList.toggle("active", x.id === "view-" + v));
     $$(".tabbar button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
-    if (v !== "feed") leaveCurrent(); else requestAnimationFrame(refitAll);
+    if (v !== "feed") leaveCurrent();
+    else if (feedStale) { feedStale = false; refreshFeed(true); }   // the topic or sources changed in settings
+    else requestAnimationFrame(refitAll);
     if (v === "library") loadLibrary();
     if (v === "settings") loadSettings();
   }
@@ -1619,7 +1680,7 @@
         $("#ob-examples").innerHTML = ex.map((x) => `<button>${esc(x)}</button>`).join("");
         $("#o-topic").placeholder = picked.size ? `例如：${ex[0]}` : "robot manipulation, especially VLA models and diffusion policies for bimanual tasks";
         const sparse = [...picked].filter((i) => FIELDS[i].sparse).map((i) => FIELDS[i].name);
-        $("#ob-note").textContent = sparse.length ? `${sparse.join("、")}：这个领域的预印本（如 ChemRxiv）还没接入，期刊只收了各领域的顶级期刊，能看到的会少一些。` : "";
+        $("#ob-note").textContent = sparse.length ? `${sparse.join("、")}：预印本来源有限，论文数量会少一些` : "";
         $("#ob-note").classList.toggle("hidden", !sparse.length);
       };
       $("#ob-fields").innerHTML = FIELDS.map((f, i) => `<button data-i="${i}">${esc(f.name)}</button>`).join("");
@@ -1672,6 +1733,19 @@
       history.replaceState(history.state, "", u.pathname + u.search + u.hash);
     } catch { /* not paired or offline */ }
   }
+  // The keyboard must not cover the field being typed in. The Android app shrinks the page above the keyboard
+  // (MainActivity.fitKeyboard); where only the visual viewport shrinks (browsers, older app versions), --kb lifts
+  // bottom sheets and pop-ups by the keyboard's height. Either way the field is then scrolled into view.
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const kb = () => document.documentElement.style.setProperty("--kb", Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + "px");
+    vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb);
+  }
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button])")) return;
+    setTimeout(() => { if (document.activeElement === el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 400);
+  });
   // shared with reader.js (全文精读)
   window.psApp = { $, $$, api, abs, esc, toast, openUrl, openViewer, trError, langAttr, ls };
   boot();

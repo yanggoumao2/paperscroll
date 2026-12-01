@@ -52,18 +52,18 @@
     try { d = await api(`/api/fulltext/${c.id}`, { timeout: 90000 }); }
     catch (e) {
       if (cur !== c) return;
-      docEl.innerHTML = `<div class="rd-wait">取全文失败：${esc(e.message)}<br><button class="rd-btn" data-retry>再试一次</button> <button class="rd-btn" data-pdf>看 PDF</button></div>`;
+      docEl.innerHTML = `<div class="rd-wait">全文加载失败：${esc(e.message)}<br><button class="rd-btn" data-retry>再试一次</button> <button class="rd-btn" data-pdf>看 PDF</button></div>`;
       return;
     }
     if (cur !== c) return;
-    if (d.source === "pdf") { mode = "pdf"; c._noHtml = true; toast("这篇没有可排版的全文，改用 PDF", 2200); return openPdf(c); }
+    if (d.source === "pdf") { mode = "pdf"; c._noHtml = true; toast("已切换到 PDF", 2200); return openPdf(c); }
     if (d.source === "external") {   // bioRxiv / medRxiv without a Europe PMC copy, closed-access journal papers
       c._noHtml = true; mode = "external";
       const why = /^(biorxiv|medrxiv)$/.test(c.source || "")
-        ? `${c.source === "biorxiv" ? "bioRxiv" : "medRxiv"} 不允许程序下载全文，Europe PMC 也还没有收录这篇的全文。`
-        : "这篇没有开放获取的全文（出版社未开放，或 Europe PMC 没有收录）。";
+        ? `暂无全文：${c.source === "biorxiv" ? "bioRxiv" : "medRxiv"} 不提供全文下载，Europe PMC 尚未收录。`
+        : "暂无开放获取的全文。";
       docEl.className = "rd-doc ext"; updateBar();
-      docEl.innerHTML = `<div class="rd-wait">${esc(why)}<br>可以在浏览器里打开原文阅读（学校网络或机构登录后可能能看全文）。<br>
+      docEl.innerHTML = `<div class="rd-wait">${esc(why)}<br>
         <button class="rd-btn" data-open-page>在浏览器打开原文</button></div>`;
       return;
     }
@@ -91,7 +91,7 @@
     docEl.innerHTML = `<header class="rd-head">
         <div class="kicker">${origin}</div>
         <h1 lang="en">${esc(c.title)}</h1><p class="rd-authors">${authors}</p>
-        <p class="rd-hint">点一下选中整句 · 长按可选任意词 · 选中后点「译 选中内容」· 标题旁「译」翻译整节</p></header>
+        <p class="rd-hint">点按选中整句 · 长按选词 · 标题旁「译」翻译整节</p></header>
       <div class="rd-body" lang="en">${d.html}</div>`;
     const body = $(".rd-body", docEl);
     // images from this computer; equation numbers; translate buttons on section headings
@@ -403,7 +403,7 @@
     if (mode !== "pdf" || !pdfState) return;
     const z = pdfState.zoom < 1.6 ? 1.6 : pdfState.zoom < 2.2 ? 2.2 : 1;
     setZoom(z, scroller.clientWidth / 2, scroller.clientHeight / 2);
-    toast(z === 1 ? "适合宽度" : `放大 ${z}×，可双指继续缩放`);
+    toast(z === 1 ? "适合宽度" : `${z}×`);
   });
   // two fingers: the pages scale live (a CSS transform, no redraw), and on release take the new zoom for real
   let pinch = null;

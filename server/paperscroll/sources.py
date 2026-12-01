@@ -499,10 +499,14 @@ def tag_followed_venues() -> int:
 
 # ------------------------------------------------------------------ the sync step
 
+VENUE_DAYS = 365   # journals and conferences publish in batches (a conference once a year): keep at least a year
+
+
 def ingest_all(cats: list[str], window_days: int, full: bool, progress=None, status=None) -> int:
     """Fetch every non-arXiv source the user follows: the whole window for newly followed codes, otherwise from
-    three days before the last successful fetch of that source."""
+    three days before the last successful fetch of that source. Journals and conferences: at least VENUE_DAYS."""
     parts = split(cats)
+    preprint_days = window_days
     now = datetime.now(timezone.utc)
     synced = set(json.loads(db.kv_get("synced_src") or "[]"))
     n = 0
@@ -510,6 +514,7 @@ def ingest_all(cats: list[str], window_days: int, full: bool, progress=None, sta
         codes = parts[name]
         if not codes:
             continue
+        window_days = max(preprint_days, VENUE_DAYS) if name == "journal" else preprint_days
         new = [c for c in codes if f"{name}.{c}" not in synced]
         old = [c for c in codes if f"{name}.{c}" in synced]
         last = db.kv_get(f"last_{name}")
