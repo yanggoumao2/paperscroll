@@ -14,10 +14,33 @@ _model = None
 _model_lock = threading.Lock()
 
 
-def model():
+IDLE_UNLOAD = 300   # seconds: the model (~0.5–1 GB in memory) is only needed while a sync embeds new papers
+_last_use = 0.0
+
+
+def _unload_when_idle() -> None:
+    """Free the model a while after its last use; the next sync or topic change loads it again (a few seconds)."""
     global _model
+    import gc
+    import time
+    while True:
+        time.sleep(60)
+        with _model_lock:
+            if _model is not None and time.time() - _last_use > IDLE_UNLOAD:
+                _model = None
+                gc.collect()
+                log.info("embedding model unloaded (idle)")
+
+
+def model():
+    global _model, _last_use
+    import time
     with _model_lock:
+        _last_use = time.time()
         if _model is None:
+            if not getattr(model, "_watch", None):
+                model._watch = threading.Thread(target=_unload_when_idle, daemon=True, name="embed-unload")
+                model._watch.start()
             import os
             _pick_hf_endpoint()
             from fastembed import TextEmbedding
@@ -47,7 +70,11 @@ def _norm(v: np.ndarray) -> np.ndarray:
 
 
 def encode(texts: list[str]) -> np.ndarray:
-    return _norm(np.array(list(model().embed(texts, batch_size=64)), dtype=np.float32))
+    global _last_use
+    import time
+    out = _norm(np.array(list(model().embed(texts, batch_size=64)), dtype=np.float32))
+    _last_use = time.time()   # a long batch counts as use until it ends
+    return out
 
 
 def doc_text(title: str, abstract: str) -> str:
@@ -90,34 +117,40 @@ class Index:
         from datetime import datetime
         from .enrich import comment_venue
         from .tiers import lookup
+        # row by row into preallocated arrays: reading all rows first held every embedding twice (~0.5 GB extra
+        # at 90k papers), and the process kept that memory afterwards
         con = db.connect()
-        rows = con.execute("SELECT id, emb, published, citations, comment, journal_ref, venue, oa_venue, categories "
-                           "FROM papers WHERE emb IS NOT NULL").fetchall()
-        con.close()
-        ids, vecs, pub, cites, acc, ven = [], [], [], [], [], []
-        for r in rows:
+        n = con.execute("SELECT count(*) FROM papers WHERE emb IS NOT NULL").fetchone()[0]
+        M = np.empty((n, 384), dtype=np.float32)
+        pub, cites, acc, ven = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n, dtype=bool)
+        ids = []
+        i = 0
+        for r in con.execute("SELECT id, emb, published, citations, comment, journal_ref, venue, oa_venue, categories "
+                             "FROM papers WHERE emb IS NOT NULL"):
+            if i >= n:   # added since the count
+                break
             ids.append(r["id"])
-            vecs.append(np.frombuffer(r["emb"], dtype=np.float32))
+            M[i] = np.frombuffer(r["emb"], dtype=np.float32)
             try:
-                pub.append(datetime.fromisoformat(r["published"].replace("Z", "+00:00")).timestamp())
+                pub[i] = datetime.fromisoformat(r["published"].replace("Z", "+00:00")).timestamp()
             except Exception:
-                pub.append(0.0)
-            cites.append(r["citations"] or 0)
-            ven.append("journal." in (r["categories"] or ""))
+                pass
+            cites[i] = r["citations"] or 0
+            ven[i] = "journal." in (r["categories"] or "")
             cv, a = comment_venue(r["comment"], r["journal_ref"])
             src = cv or r["venue"] or r["oa_venue"] or ""
             t = lookup(src) if src else {}
             top = t.get("ccf") == "A" or t.get("core") == "A*"
             # 0 = preprint, 1 = accepted somewhere, 1.5 = CCF-A / CORE A* venue
-            acc.append((1.5 if top else 1.0) if (a or r["venue"] or r["oa_venue"]) else 0.0)
+            acc[i] = (1.5 if top else 1.0) if (a or r["venue"] or r["oa_venue"]) else 0.0
+            i += 1
+        con.close()
+        if i < n:
+            M, pub, cites, acc, ven = M[:i].copy(), pub[:i], cites[:i], acc[:i], ven[:i]
         with self.lock:
             self.ids = ids
             self.pos = {k: i for i, k in enumerate(ids)}
-            self.M = np.vstack(vecs) if vecs else np.zeros((0, 384), dtype=np.float32)
-            self.pub = np.array(pub)
-            self.cites = np.array(cites, dtype=np.float64)
-            self.accepted = np.array(acc, dtype=np.float64)
-            self.venue = np.array(ven, dtype=bool)
+            self.M, self.pub, self.cites, self.accepted, self.venue = M, pub, cites, acc, ven
         self.ready.set()
         log.info("index reloaded: %d papers", len(ids))
 

@@ -244,9 +244,12 @@ class NativeWindow:
         import webview
         self.port, self.quitting, self.hinted, self.minimized = port, False, False, False
         self.on_hide = None
+        # hidden in the tray, the page is unloaded after a while: the web view's renderer (feed, pictures, PDFs)
+        # otherwise holds several hundred MB the whole time. It loads again when the window is shown.
+        self.blank, self.hidden_at = background, 0.0
         self.has_tray = True
         self.api = DesktopApi()
-        self.win = webview.create_window(APP, local_url(port), js_api=self.api, width=1180, height=900,
+        self.win = webview.create_window(APP, "about:blank" if background else local_url(port), js_api=self.api, width=1180, height=900,
                                          min_size=(420, 560), hidden=background, background_color="#F2EDE3",
                                          text_select=True)
         self.api._window = self.win
@@ -259,13 +262,33 @@ class NativeWindow:
         if self.quitting or (not self.has_tray and sys.platform != "darwin"):
             return True
         threading.Thread(target=self.win.hide, daemon=True).start()
+        self._unload_later()
         if not self.hinted and self.on_hide:
             self.hinted = True
             self.on_hide()
         return False
 
+    UNLOAD_AFTER = 60   # seconds hidden
+
+    def _unload_later(self) -> None:
+        import time
+        self.hidden_at = at = time.time()
+
+        def unload():
+            if self.hidden_at == at and not self.quitting:   # still hidden since then
+                try:
+                    self.win.load_url("about:blank")
+                    self.blank = True
+                except Exception:
+                    log.exception("unloading the hidden page failed")
+        t = threading.Timer(self.UNLOAD_AFTER, unload)
+        t.daemon = True
+        t.start()
+
     def show(self, frag: str = "") -> None:
-        if frag:
+        self.hidden_at = 0.0
+        if frag or self.blank:
+            self.blank = False
             self.win.load_url(local_url(self.port, frag))
         self.win.show()
         if self.minimized:

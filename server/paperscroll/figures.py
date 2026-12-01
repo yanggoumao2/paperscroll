@@ -206,6 +206,26 @@ def _watch_parent(parent: int) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
+_POOL_USED = 0.0
+
+
+def _close_pool_later(idle: float = 120.0) -> None:
+    """End the helper process (PDFium + PIL, ~100 MB) once no PDF has been rendered for a while."""
+    global _POOL_USED
+    import time
+    _POOL_USED = time.time()
+
+    def close():
+        global _POOL
+        with _POOL_LOCK:
+            if _POOL is not None and time.time() - _POOL_USED >= idle - 1:
+                _POOL.shutdown(wait=False)
+                _POOL = None
+    t = threading.Timer(idle, close)
+    t.daemon = True
+    t.start()
+
+
 def _render_isolated(data: bytes) -> tuple[bytes | None, bool] | None:
     """Render in a separate process, one PDF at a time. PDFium is not thread-safe (two renders at once crashed the
     whole app), and a broken PDF can crash it too: then only the helper process dies and the picture is skipped."""
@@ -217,7 +237,9 @@ def _render_isolated(data: bytes) -> tuple[bytes | None, bool] | None:
             if _POOL is None:
                 import os
                 _POOL = ProcessPoolExecutor(max_workers=1, initializer=_watch_parent, initargs=(os.getpid(),))
-            return _POOL.submit(_render_cover, data).result(timeout=90)
+            out = _POOL.submit(_render_cover, data).result(timeout=90)
+            _close_pool_later()
+            return out
         except BrokenProcessPool:
             log.warning("PDF renderer crashed; picture skipped")
             _POOL = None
