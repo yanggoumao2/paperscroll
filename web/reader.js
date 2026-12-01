@@ -348,6 +348,7 @@
     }
     // pages are drawn as they come near and dropped again far away: a phone cannot keep 30 page bitmaps
     io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (pinch) return;   // mid-pinch the scaled pages cross the margin: drawing then would stall the gesture
       if (e.isIntersecting) drawPage(e.target);
       else if (e.target._z) { e.target._z = 0; e.target.replaceChildren(); }
     }), { root: scroller, rootMargin: "1600px 0px" });
@@ -413,21 +414,31 @@
     const wrap = $(".pdf-pages", docEl); if (!wrap) return;
     const sr = scroller.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
     const fx = (e.touches[0].clientX + e.touches[1].clientX) / 2, fy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-    pinch = { d0: dist(e.touches), wrap, k: 1, fx: fx - sr.left, fy: fy - sr.top };
+    pinch = { d0: dist(e.touches), wrap, k: 1, fx: fx - sr.left, fy: fy - sr.top, raf: 0 };
     wrap.style.transformOrigin = `${fx - wr.left}px ${fy - wr.top}px`;
+    // its own GPU layer, painted once: the scale is then applied by the compositor instead of repainting every
+    // canvas and the thousands of text-layer spans on each move
+    wrap.style.willChange = "transform";
+    docEl.classList.add("pinching");
   }, { passive: true });
   scroller.addEventListener("touchmove", (e) => {
     if (!pinch || e.touches.length !== 2) return;
     e.preventDefault();   // no scrolling while pinching
     const z0 = pdfState.zoom;
     pinch.k = Math.max(1 / z0, Math.min(ZMAX / z0, dist(e.touches) / pinch.d0));
-    pinch.wrap.style.transform = `scale(${pinch.k})`;
+    if (!pinch.raf) {   // touch events come faster than frames: one style change per frame
+      const p = pinch;
+      p.raf = requestAnimationFrame(() => { p.raf = 0; if (pinch === p) p.wrap.style.transform = `scale(${p.k})`; });
+    }
   }, { passive: false });
   const endPinch = () => {
     if (!pinch) return;
     const p = pinch; pinch = null;
-    p.wrap.style.transform = ""; p.wrap.style.transformOrigin = "";
+    if (p.raf) cancelAnimationFrame(p.raf);
+    p.wrap.style.transform = ""; p.wrap.style.transformOrigin = ""; p.wrap.style.willChange = "";
+    docEl.classList.remove("pinching");
     if (Math.abs(p.k - 1) > 0.03) setZoom(pdfState.zoom * p.k, p.fx, p.fy);
+    else if (pdfState) pdfState.pages.forEach((d) => { io.unobserve(d); io.observe(d); });   // pages skipped mid-pinch
   };
   scroller.addEventListener("touchend", (e) => { if (e.touches.length < 2) endPinch(); });
   scroller.addEventListener("touchcancel", endPinch);
