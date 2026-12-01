@@ -4,7 +4,7 @@
  * app: our fonts, justified paragraphs with paragraph-level line breaks on phones (justify.js), formulas with KaTeX
  * (the MathML from arXiv stays as the fallback), figures that open full screen, citations and footnotes that open
  * in a small card instead of jumping away, a table of contents and the reading position kept per paper.
- * Tapping a paragraph translates it (DeepL on the computer, cached there); a heading's 译 translates the section.
+ * Nothing translates on a tap: a tap selects a sentence; 译 选中内容 translates the selection, a heading's 译 the section (DeepL).
  * Papers without an HTML version open as PDF pages (pdf.js), where selected text can be translated as everywhere.
  */
 (() => {
@@ -41,6 +41,7 @@
   async function open(c, want) {
     cur = c; mode = want || "html";
     R.classList.remove("hidden");
+    window.psExplain?.refresh();   // AI may have been switched on or off in settings
     $(".rd-title", R).textContent = c.title;
     tocEl.classList.add("hidden"); hidePop();
     docEl.className = "rd-doc"; docEl.innerHTML = `<div class="rd-wait">正在取全文…</div>`;
@@ -90,7 +91,7 @@
     docEl.innerHTML = `<header class="rd-head">
         <div class="kicker">${origin}</div>
         <h1 lang="en">${esc(c.title)}</h1><p class="rd-authors">${authors}</p>
-        <p class="rd-hint">点任意段落翻译这段 · 标题旁「译」翻译整节 · 选中文字也能翻译</p></header>
+        <p class="rd-hint">点一下选中整句 · 长按可选任意词 · 选中后点「译 选中内容」· 标题旁「译」翻译整节</p></header>
       <div class="rd-body" lang="en">${d.html}</div>`;
     const body = $(".rd-body", docEl);
     // images from this computer; equation numbers; translate buttons on section headings
@@ -103,7 +104,8 @@
     }
     for (const eq of $$(".eq[data-tag]", body)) if (eq.dataset.tag) eq.insertAdjacentHTML("beforeend", `<span class="eqn">${esc(eq.dataset.tag)}</span>`);
     for (const h of $$("section > .h", body)) if (!h.closest("#bib, .ltx_bibliography") && !/^references$/i.test(h.textContent.trim())) h.insertAdjacentHTML("beforeend", ` <button class="tr-sec" aria-label="翻译本节">译</button>`);
-    for (const p of $$("p", body)) if (!p.closest("figcaption, td, th, li")) { hyphenate(p); p.classList.add("tp"); }
+    let pi = 0;   // paragraphs without an id get p<index>: the AI explanation refers to them by it (server/paperscroll/ai.py)
+    for (const p of $$("p", body)) if (!p.closest("figcaption, td, th, li")) { hyphenate(p); p.classList.add("tp"); if (!p.id) p.id = "p" + pi; pi++; }
     buildToc(d.toc || []);
     // formulas and line breaks are done section by section as they come near, so opening stays fast
     io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); prepare(e.target); } }),
@@ -192,8 +194,35 @@
   function restoreTo(pos) { if (pos.id) jump(pos.id); }
 
   // ---------------------------------------------------------------- taps: references, footnotes, figures, paragraphs
+  // A selection stays inside the paragraph where the long-press began (home), whichever end the reader drags past
+  // it: a handle pulled past the paragraph must not take in the title, a heading or a figure. Checked once the
+  // finger rests (not while it moves). The handles themselves send no pointer events, so home stays put while
+  // they are dragged.
+  let home = null, clampT = 0;
+  docEl.addEventListener("pointerdown", (e) => { home = e.target.closest?.(".rd-body p.tp") || null; }, true);
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(clampT);
+    clampT = setTimeout(() => {
+      const s = document.getSelection();
+      if (!s || s.isCollapsed || !s.rangeCount || !home || !home.isConnected) return;   // the stray end may be anywhere (top bar too)
+      const r = s.getRangeAt(0), p = document.createRange(); p.selectNodeContents(home);
+      if (!r.intersectsNode(home)) return;                       // a new selection elsewhere: not ours to change
+      const startOut = r.compareBoundaryPoints(Range.START_TO_START, p) < 0, endOut = r.compareBoundaryPoints(Range.END_TO_END, p) > 0;
+      if (!startOut && !endOut) return;
+      const st = startOut ? [p.startContainer, p.startOffset] : [r.startContainer, r.startOffset];
+      const en = endOut ? [p.endContainer, p.endOffset] : [r.endContainer, r.endOffset];
+      const back = s.anchorNode === r.endContainer && s.anchorOffset === r.endOffset && !(s.focusNode === r.endContainer && s.focusOffset === r.endOffset);
+      try {
+        if (back) s.setBaseAndExtent(en[0], en[1], st[0], st[1]); else s.setBaseAndExtent(st[0], st[1], en[0], en[1]);
+      } catch { /* leave it */ }
+    }, 250);
+  });
+  let downAt = 0, downSel = false, selAt = 0;
+  const selNow = () => { const s = document.getSelection && document.getSelection(); return !!(s && !s.isCollapsed); };
+  document.addEventListener("selectionchange", () => { if (selNow()) selAt = Date.now(); });
+  docEl.addEventListener("pointerdown", () => { downAt = Date.now(); downSel = selNow(); }, true);
   docEl.addEventListener("click", (e) => {
-    if (document.getSelection && !document.getSelection().isCollapsed) return;   // finishing a selection
+    if (selNow() || downSel || Date.now() - downAt > 450 || Date.now() - selAt < 600) return;   // selecting, not tapping
     const t = e.target;
     if (t.closest("[data-retry]")) return open(cur);
     if (t.closest("[data-pdf]")) return open(cur, "pdf");
@@ -203,8 +232,9 @@
     if (a && a.classList.contains("fn")) { e.preventDefault(); return showPop(`<div class="pop-k">脚注</div>${doc.notes[+a.dataset.fn] || ""}`, a); }
     if (a && a.classList.contains("ref")) { e.preventDefault(); return showRef(a); }
     const img = t.closest("figure.fig img"); if (img) return openViewer(img.src);
-    const p = t.closest("p.tp, .p-tr");
-    if (p) return translatePara(p.classList.contains("p-tr") ? p.previousElementSibling : p);
+    const eq = t.closest(".rd-body .eq"); if (eq && window.psExplain && window.psExplain.formula(eq)) return;   // AI 解释 this formula
+    const ptr = t.closest(".p-tr"); if (ptr) return ptr.classList.add("hidden");   // a paragraph's translation folds away; tapping text never translates
+    const p = t.closest("p.tp"); if (p && window.psExplain) window.psExplain.tapSentence(p, e.clientX, e.clientY);   // a tap selects that sentence
   });
   function showRef(a) {
     const id = decodeURIComponent(a.getAttribute("href").slice(1));
@@ -230,7 +260,7 @@
     $$(".pop-body .m, .pop-body .eq", pop).forEach((m) => { m._k = false; renderMath(m); });
     pop.classList.remove("hidden");
   }
-  function hidePop() { pop.classList.add("hidden"); pop.innerHTML = ""; }
+  function hidePop() { pop.classList.add("hidden"); pop.innerHTML = ""; window.psExplain?.cleared(); }
   pop.addEventListener("click", (e) => {
     if (e.target.closest(".pop-x")) return hidePop();
     const go = e.target.closest("[data-go]"); if (go) { hidePop(); return jump(go.dataset.go); }
@@ -273,19 +303,6 @@
     div.appendChild(tpl.content);
     $$(".m", div).forEach((m) => { m._k = false; renderMath(m); });
     return div;
-  }
-  async function translatePara(p) {
-    if (!p) return;
-    const next = p.nextElementSibling;
-    if (next && next.classList.contains("p-tr")) { next.classList.toggle("hidden"); return; }
-    if (p._busy) return;
-    p._busy = true; p.classList.add("busy");
-    const keep = [], xml = toXml(source(p), keep);
-    try {
-      const r = await api("/api/translate", { method: "POST", body: { texts: [xml], xml: true }, timeout: 45000 });
-      p.after(fromXml(r.texts[0], keep, langAttr(r.lang)));
-    } catch (e) { trError(e); }
-    finally { p._busy = false; p.classList.remove("busy"); }
   }
   async function translateSection(sec, btn) {
     if (!sec || btn.classList.contains("busy")) return;
@@ -393,7 +410,7 @@
   new MutationObserver(updateBar).observe(docEl, { attributes: true, attributeFilter: ["class", "data-m"] });
 
   window.psReader = {
-    open, close, isOpen,
+    open, close, isOpen, showPop, renderMath, paper: () => cur,
     back() {   // Android back: close the card, then the table of contents, then the reader
       if (!pop.classList.contains("hidden")) { hidePop(); return true; }
       if (!tocEl.classList.contains("hidden")) { tocEl.classList.add("hidden"); return true; }

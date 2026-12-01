@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS seen(id TEXT PRIMARY KEY, ts TEXT);
 CREATE TABLE IF NOT EXISTS events(ts TEXT, id TEXT, kind TEXT, dwell REAL, text TEXT);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS translations(h TEXT PRIMARY KEY, lang TEXT, text TEXT, ts REAL);
+CREATE TABLE IF NOT EXISTS ai_cache(h TEXT PRIMARY KEY, pid TEXT, kind TEXT, out TEXT, ts REAL);
 """
 
 _write_lock = threading.RLock()

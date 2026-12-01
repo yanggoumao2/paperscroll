@@ -1,7 +1,8 @@
 """Papers from sources other than arXiv.
 
 * bioRxiv and medRxiv preprints, from their official API (api.biorxiv.org), by subject.
-* Peer-reviewed journals (a curated list of leading journals per field, journals.json), from OpenAlex.
+* Peer-reviewed journals and conference proceedings, from OpenAlex: a curated list per field (journals.json), plus
+  any other journal or conference the reader found with search_venues() (kept in config "venues").
 
 They are stored in the same table as arXiv papers with an id that cannot clash with an arXiv id ("doi:10.1101/…",
 or "openalex:W…" when a work has no DOI) and with category codes in the same dotted style, so following,
@@ -45,6 +46,49 @@ MEDRXIV_SUBJECTS = [
 JOURNALS: list[dict] = json.loads((Path(__file__).with_name("journals.json")).read_text("utf-8"))
 JOURNAL_BY_ID = {j["id"]: j for j in JOURNALS}
 PREFIXES = ("biorxiv", "medrxiv", "journal")
+SOURCE_ID = re.compile(r"^S\d{3,12}$")
+
+
+def venues() -> dict[str, dict]:
+    """Every journal or conference that can be followed: the curated list and those the reader added by search."""
+    extra = config.load().get("venues") or {}
+    return {**{k: v for k, v in extra.items() if SOURCE_ID.match(k) and isinstance(v, dict) and v.get("name")}, **JOURNAL_BY_ID}
+
+
+def _title_key(t: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (t or "").lower())[:200]
+
+
+def search_venues(q: str, limit: int = 12) -> list[dict]:
+    """Journals and conferences in OpenAlex matching q, the most active first (papers in the last two years)."""
+    from . import openalex, tiers
+    q = (q or "").strip()[:120]
+    if len(q) < 2:
+        return []
+    key = (config.load().get("openalex_api_key") or "").strip()
+    params = {"search": q, "filter": "type:journal|conference", "per-page": 25,
+              "select": "id,display_name,type,host_organization_name,works_count,counts_by_year,summary_stats,is_oa"}
+    if key:
+        params["api_key"] = key
+    _, used = openalex._budget()
+    r = httpx.get(openalex.URL.replace("/works", "/sources"), params=params, headers={"User-Agent": UA}, timeout=30)
+    db.kv_set("oa_count", str(used + 1))
+    r.raise_for_status()
+    year = datetime.now().year
+    out = []
+    for v in r.json().get("results") or []:
+        recent = sum(y.get("works_count") or 0 for y in v.get("counts_by_year") or [] if y.get("year", 0) >= year - 2)
+        t = tiers.lookup(v.get("display_name") or "")
+        abbr = re.search(r"\(([A-Za-z][A-Za-z0-9&+\- ]{1,14})\)\s*$", v.get("display_name") or "")
+        if abbr and not (t.get("ccf") or t.get("core")):   # "… Conference on Management of Data (SIGMOD)"
+            t = {**tiers.lookup(abbr.group(1)), "short": abbr.group(1)}
+        elif abbr and not t.get("short"):
+            t = {**t, "short": abbr.group(1)}
+        out.append({"id": v["id"].rsplit("/", 1)[-1], "name": v.get("display_name") or "", "type": v.get("type"),
+                    "publisher": v.get("host_organization_name"), "recent": recent, "works": v.get("works_count"),
+                    "oa": bool(v.get("is_oa")), "short": t.get("short") or "", "ccf": t.get("ccf") or "", "core": t.get("core") or ""})
+    out.sort(key=lambda v: -v["recent"])
+    return out[:limit]
 
 
 def slug(s: str) -> str:
@@ -192,13 +236,19 @@ def _abstract(inv: dict | None) -> str:
 
 def ingest_journals(source_ids: list[str], since: datetime, until: datetime, progress=None, status=None) -> int:
     from . import openalex
-    ids = [j["id"] for j in JOURNALS] if "*" in source_ids else [s for s in source_ids if s in JOURNAL_BY_ID]
+    V = venues()
+    ids = [j["id"] for j in JOURNALS] if "*" in source_ids else [s for s in source_ids if s in V]
     if not ids:
         return 0
     key = (config.load().get("openalex_api_key") or "").strip()
     cap = openalex.DAILY_CAP_KEY if key else openalex.DAILY_CAP_NOKEY
     con = db.connect()
-    have_arxiv = {r["id"] for r in con.execute("SELECT id FROM papers WHERE id NOT LIKE '%:%'")}
+    have_arxiv, have_doi, have_title = set(), set(), set()
+    for r in con.execute("SELECT id, doi, title FROM papers WHERE id NOT LIKE 'doi:%' AND id NOT LIKE 'openalex:%'"):
+        have_arxiv.add(r["id"])
+        if r["doi"]:
+            have_doi.add(r["doi"].lower())
+        have_title.add(_title_key(r["title"]))
     con.close()
     n = 0
     sel = ("id,doi,title,ids,publication_date,type,abstract_inverted_index,authorships,primary_location,"
@@ -214,7 +264,7 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                         status["journals"] = "OpenAlex 今日额度已用完，期刊明天继续"
                     return n
                 params = {"filter": f"primary_location.source.id:{'|'.join(chunk)},from_publication_date:{since:%Y-%m-%d},"
-                                    f"to_publication_date:{until:%Y-%m-%d},type:article|review,has_abstract:true",
+                                    f"to_publication_date:{until:%Y-%m-%d},type:article|review|conference-paper,has_abstract:true",
                           "select": sel, "per-page": 200, "page": page}   # page numbers: cursors need an API key
                 if key:
                     params["api_key"] = key
@@ -240,7 +290,7 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     doi = (w.get("doi") or "").replace("https://doi.org/", "").lower()
                     src = ((w.get("primary_location") or {}).get("source") or {})
                     sid = (src.get("id") or "").rsplit("/", 1)[-1]
-                    if sid not in JOURNAL_BY_ID:
+                    if sid not in V:
                         continue
                     pmc = (w.get("ids") or {}).get("pmcid") or ""
                     pmc = (re.search(r"PMC\d+", pmc) or [None])[0]
@@ -253,12 +303,16 @@ def ingest_journals(source_ids: list[str], since: datetime, until: datetime, pro
                     abstract = _strip_html(_abstract(w.get("abstract_inverted_index")))
                     if not title or len(abstract) < 120:
                         continue
+                    if (doi and doi in have_doi) or _title_key(title) in have_title:
+                        continue   # the same paper is already here from arXiv: one card, not two
                     date = w.get("publication_date") or ""
+                    v = V[sid]
+                    venue = f"{v['name']} {date[:4]}" if v.get("type") == "conference" and date[:4] else v["name"]
                     rows.append({
                         "id": "doi:" + doi if doi else "openalex:" + wid, "version": 1, "title": title, "abstract": abstract,
                         "authors": json.dumps(authors, ensure_ascii=False), "categories": f"journal.{sid}",
                         "primary_cat": f"journal.{sid}", "published": date + "T00:00:00Z", "updated": date + "T00:00:00Z",
-                        "journal_ref": JOURNAL_BY_ID[sid]["name"], "doi": doi or None, "venue": JOURNAL_BY_ID[sid]["name"],
+                        "journal_ref": v["name"], "doi": doi or None, "venue": venue,
                         "citations": w.get("cited_by_count"), "source": "journal",
                         "url": (w.get("primary_location") or {}).get("landing_page_url") or (f"https://doi.org/{doi}" if doi else w["id"]),
                         "pdf_link": oa.get("pdf_url"), "pmcid": pmc, "oa_at": now, "fig_state": 2 if not (pmc or oa.get("pdf_url")) else 0,
@@ -346,7 +400,7 @@ def code_label(code: str) -> str:
     """Short display name of a non-arXiv category code (journal name, or the subject in Chinese)."""
     head, _, rest = code.partition(".")
     if head == "journal":
-        return JOURNAL_BY_ID.get(rest, {}).get("name", "期刊")
+        return venues().get(rest, {}).get("name", "期刊")
     if head in ("biorxiv", "medrxiv"):
         return SUBJECT_ZH.get(rest, rest.replace("-", " "))
     return code

@@ -136,6 +136,18 @@
         <button id="s-tr-save" class="btn">保存</button>
       </section>
       <section>
+        <h2>AI 工具</h2>
+        <label>检测这台电脑上装好的 Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode、Ollama 等。开启后，在全文里选中句子或点公式，可以让它解释；只在你点「解释」时才调用，用的是你自己账号的额度。论文内容会发给你选的工具（Ollama、LM Studio 在本机运行）。</label>
+        <div class="row"><span>使用 AI 工具</span><div class="seg" id="s-ai-on"><button data-v="0">关闭</button><button data-v="1">开启</button></div></div>
+        <div id="s-ai-why" class="key-state"></div>
+        <div class="row"><span>默认使用</span><select id="s-agent-default"></select></div>
+        <div id="s-agents" class="agent-list">…</div>
+        <div class="btn-row">
+          <button id="s-agent-save" class="btn">保存</button>
+          <button id="s-agent-refresh" class="btn ghost">重新检测</button>
+        </div>
+      </section>
+      <section>
         <h2>推荐系统学到的</h2>
         <label>根据你的喜欢、收藏、笔记、看图、精读、点链接和「不想看」学习，越刷越准。不看停留时间（屏幕开着人走开了不算）；很快划走的会稍微少推。</label>
         <div id="s-recsys" class="status-box">…</div>
@@ -168,6 +180,12 @@
           <button id="s-sync" class="btn ghost">立即同步</button>
           <button id="s-reset-seen" class="btn ghost">重置已看</button>
         </div>
+      </section>
+      <section>
+        <h2>存储空间</h2>
+        <div id="s-storage" class="status-box">…</div>
+        <label>配图、全文和 AI 对话超过期限或上限会自动删除；喜欢、收藏、写过笔记的论文一律保留</label>
+        <button id="s-clean" class="btn ghost small">清理缓存</button>
       </section>
       <section id="server-section">
         <h2>连接</h2>
@@ -246,5 +264,6 @@
 <script src="justify.js"></script>
 <script src="app.js"></script>
 <script src="reader.js"></script>
+<script src="explain.js"></script>
 </body>
 </html>

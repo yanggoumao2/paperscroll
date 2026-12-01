@@ -702,3 +702,51 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .sk-msg .sk-t { font-family: var(--serif); font-size: 18px; color: var(--ink); background: var(--paper); padding: 2px 10px; }
 .sk-msg .sk-help { font-family: var(--sans); font-size: 13px; line-height: 1.6; color: var(--muted); background: var(--paper); padding: 0 8px; }
 .sk-msg .sk-help:empty { display: none; }
+
+/* AI tools installed on the computer (settings) */
+.agent-list { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.agent { padding: 10px 12px; background: var(--paper-2); border-left: 3px solid var(--ink); display: flex; flex-direction: column; gap: 6px; }
+.agent .muted, .agent-missing { color: var(--muted); font-size: 12.5px; }
+.agent b.ok { color: #2f7a3e; font-size: 12.5px; }
+.agent b.warn { color: var(--red); font-size: 12.5px; }
+.agent .agent-res { font-family: var(--mono); font-size: 12px; margin-left: 8px; }
+.agent .row select { max-width: 100%; }
+.agent-usage { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+
+/* AI 解释 in the reader (explain.js) */
+::highlight(ps-explain) { background-color: var(--ochre-soft); }
+.sel-tr.ex-btn { background: var(--ochre); color: #fff; }
+.rd-pop .ex-src { font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--ochre); padding: 2px 0 2px 10px; margin: 4px 0 10px; max-height: 7.5em; overflow-y: auto; }
+.rd-pop .ex-src .muted { color: var(--muted); font-size: 12px; }
+.rd-pop .ex-plain { font-size: 15px; line-height: 1.65; }
+.rd-pop .ex-sec { margin-top: 10px; font-size: 14px; line-height: 1.6; }
+.rd-pop .ex-sec > b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.rd-pop .ex-term { margin: 4px 0; }
+.rd-pop .ex-t { font-weight: 700; margin-right: 6px; }
+.rd-pop .ex-go { padding: 2px 8px; font-size: 12px; margin: 0 0 0 4px; }
+.rd-pop .ex-meta { margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.rd-pop .ex-link { border: 0; background: none; padding: 0; color: var(--red); font: inherit; text-decoration: underline; }
+.rd-pop .ex-wait { color: var(--muted); font-size: 13px; }
+.rd-pop .ex-err { color: var(--red); font-size: 13px; }
+.rd-pop .ex-ask { display: flex; gap: 6px; margin-top: 12px; }
+.rd-pop .ex-ask.hidden { display: none; }
+.rd-pop .ex-ask input { flex: 1; min-width: 0; font-size: 16px; padding: 7px 10px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); border-radius: 3px; }
+.rd-pop .ex-ask .rd-btn { margin: 0; }
+.rd-pop .ex-qi { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 8px; font-size: 14px; line-height: 1.6; }
+.rd-pop .ex-q { font-weight: 700; margin-bottom: 4px; }
+.rd-pop .ex-out, .rd-pop .ex-qa, .rd-pop .ex-ask { font-family: var(--sans); font-weight: 400; color: var(--ink); }
+::highlight(ps-explained) { text-decoration: underline dotted var(--ochre); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.rd-body .eq.ex-done { box-shadow: inset 3px 0 0 var(--ochre-soft); }
+/* in the reader only body text is selectable: the title block, headings, figures, buttons never join a selection */
+#reader, #reader .rd-doc.html { -webkit-user-select: none; user-select: none; }   /* top bar, contents, buttons too */
+#reader .rd-pop .pop-body { -webkit-user-select: text; user-select: text; }
+#reader .rd-doc.html .rd-body p, #reader .rd-doc.html .rd-body li, #reader .rd-doc.html .rd-body td, #reader .rd-doc.html .rd-body th,
+#reader .rd-doc.html .rd-body figcaption, #reader .rd-doc.html .rd-body pre, #reader .rd-doc.html .rd-body .p-tr { -webkit-user-select: text; user-select: text; }
+#reader .rd-doc.html .rd-body .tr-sec, #reader .rd-doc.html .rd-body .eqn, #reader .rd-doc.html .rd-body .jhy { -webkit-user-select: none; user-select: none; }
+#reader .rd-doc.pdf .textLayer, #reader .rd-doc.pdf .textLayer span { -webkit-user-select: text; user-select: text; }   /* PDF pages keep selectable text */
+.cp-venue { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cp-venue input { flex: 1; min-width: 0; margin: 0; }
+#cp-vres:empty { display: none; }
+#cp-vres { max-height: 46vh; overflow-y: auto; margin-bottom: 10px; }
+#cp-vres .cp-item { grid-template-columns: 22px 34px 1fr; }   /* venue results: a short type tag, the long name gets the room */
+#cp-vres .cp-item .en { grid-column: 3; }

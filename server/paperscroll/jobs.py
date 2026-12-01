@@ -73,11 +73,8 @@ def run_pipeline(full: bool = False) -> None:
             w.execute("DELETE FROM papers WHERE published < ? AND id NOT IN "
                       "(SELECT id FROM interactions WHERE liked=1 OR saved=1 OR comment IS NOT NULL)", (cutoff,))
         embed.INDEX.reload()
-        try:
-            from . import fulltext
-            fulltext.prune()
-        except Exception:
-            log.exception("full-text cache prune failed")
+        from . import storage
+        storage.housekeeping()   # figures, full texts, AI conversations: each within its limit
 
         STATUS["last_sync"] = datetime.now().isoformat(timespec="minutes")
         db.kv_set("last_sync", STATUS["last_sync"])

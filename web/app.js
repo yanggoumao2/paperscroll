@@ -193,7 +193,7 @@
         ${seal}${pageTag}
         <div class="plate-frame" data-act="zoom"><img alt="Key figure" decoding="async" src="${esc(abs(c.fig))}"
           onload="this.classList.add('ok');this.closest('.plate').classList.remove('loading');window.psFit(this.closest('.card'))"
-          onerror="const k=this.closest('.card'),p=this.closest('.plate'),s=p.querySelector('.seal');if(s){s.classList.add('inline');p.after(s)}p.remove();window.psFit(k)"></div>
+          onerror="window.psImgErr(this)"></div>
       </figure>` : (seal ? `<div ${r()}>${seal}</div>` : "");
     const rows = [["问题", g.problem, "p"], ["方法", g.method, "m"], ["结果", g.result, "r"]]
       .filter(([, t, k]) => t && (d !== "min" || k === "m"));
@@ -394,6 +394,39 @@
     document.fonts.addEventListener("loadingdone", () => requestAnimationFrame(refitAll));
   }
 
+  // A figure that fails to load (the computer was still fetching it, the phone's connection dropped) is tried again
+  // a few times before the card gives up its picture; one failed request must not leave a card without its figure.
+  const RETRY_MS = [1500, 4000, 10000];
+  window.psImgErr = (img) => {
+    const t = +(img.dataset.tries || 0);
+    if (t < RETRY_MS.length) {
+      img.dataset.tries = String(t + 1);
+      const base = img.dataset.src || (img.dataset.src = img.getAttribute("src"));
+      setTimeout(() => { if (img.isConnected) img.src = base + (base.includes("?") ? "&" : "?") + "retry=" + (t + 1) + "-" + Date.now(); }, RETRY_MS[t]);
+      return;
+    }
+    const k = img.closest(".card"), p = img.closest(".plate"); if (!p) return;
+    const s = p.querySelector(".seal");
+    if (s) { s.classList.add("inline"); p.after(s); }
+    p.remove(); window.psFit(k);
+  };
+  // the figures of a batch's first cards are loaded before the batch is shown: the feed never starts on a card
+  // whose picture is still missing. Resolves on load or after the last retry; never waits longer than `ms`.
+  function loadImg(url) {
+    return new Promise((done) => {
+      let t = 0;
+      const im = new Image();
+      im.onload = () => done(true);
+      im.onerror = () => { if (t < 2) setTimeout(() => { im.src = url + (url.includes("?") ? "&" : "?") + "pre=" + (++t) + "-" + Date.now(); }, 1200 * (t + 1)); else done(false); };
+      im.src = url;
+    });
+  }
+  function figuresReady(cards, k, ms) {
+    const urls = cards.slice(0, k).filter((c) => c.fig).map((c) => abs(c.fig));
+    if (!urls.length) return Promise.resolve();
+    return Promise.race([Promise.all(urls.map(loadImg)), new Promise((r) => setTimeout(r, ms))]);
+  }
+
   function appendCards(cards) {
     $$(".card.skeleton", feedEl).forEach((x) => x.remove());
     const frag = document.createDocumentFragment();
@@ -456,8 +489,12 @@
           : `<div class="big">这一期读完了</div><div class="small">在设置里放宽「时间」或「主题贴合」，或者重置已看记录</div><button class="btn ghost" id="retry">再试一次</button>`);
         $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
       } else {
+        // first batch: wait for the first two figures (the loading card is showing meanwhile); later batches arrive
+        // while the reader is still on earlier cards, so their next figures are fetched before they are reached
+        await figuresReady(r.cards, state.cards.length ? 3 : 2, state.cards.length ? 6000 : 10000);
         showMsg("");
         appendCards(r.cards);
+        r.cards.slice(3).forEach((c) => { if (c.fig) loadImg(abs(c.fig)); });   // the rest of the batch: warm the cache
       }
     } catch (e) {
       $$(".card.skeleton", feedEl).forEach((x) => x.remove());
@@ -1027,11 +1064,28 @@
 
   // ---------------------------------------------------------------- settings
   let cats = [], catsLoaded = false;
+  // ---------------------------------------------------------------- storage: what the library and caches take
+  const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(0, Math.round(b / 1e3)) + " KB");
+  function renderStorage(r) {
+    $("#s-storage").innerHTML = `<div class="row"><span>合计</span><b>${fmtSize(r.total)}</b></div>` + r.parts.map((p) =>
+      `<div class="row"><span>${esc(p.label)}</span><b>${fmtSize(p.bytes)}${p.limit ? ` <small class="muted">/ 上限 ${fmtSize(p.limit)}</small>` : ""}</b></div>` +
+      (p.note ? `<div class="muted small">${esc(p.note)}</div>` : "")).join("");
+  }
+  $("#s-clean")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    if (!confirm("删除配图、全文缓存和 AI 对话（喜欢、收藏、写过笔记的论文保留）。再看到这些论文时会重新下载。继续？")) return;
+    b.disabled = true; b.textContent = "清理中…";
+    try { const r = await api("/api/storage/clean", { method: "POST", timeout: 120000 }); renderStorage(r); toast("已清理"); }
+    catch (err) { toast("清理失败：" + err.message); }
+    finally { b.disabled = false; b.textContent = "清理缓存"; }
+  });
+
   async function loadSettings() {
     try {
       const [p, s] = await Promise.all([api("/api/profile"), api("/api/status")]);
       $("#s-topic").value = p.topic; $("#s-keywords").value = p.keywords;
       renderPrefs($("#prefs"), p.prefs);
+      learnVenues(s.venue_names);
       cats = s.categories.slice(); catsLoaded = true; renderCats();
       $("#s-window").value = String(s.window_days);
       renderStatus(s);
@@ -1039,6 +1093,8 @@
       api("/api/recsys").then(renderRecsys).catch(() => { $("#s-recsys").textContent = "—"; });
       renderKeys(s);
       api("/api/translate/info").then(renderTranslate).catch(() => { $("#s-tr-usage").textContent = "—"; });
+      api("/api/storage").then(renderStorage).catch(() => { $("#s-storage").textContent = "—"; });
+      loadAgents(false);
       if (!native && !phone) api("/api/connect").then(renderConnect).catch(() => {});
     } catch { $("#s-status").textContent = "连不上电脑端"; }
     $("#s-server").value = server() || (native ? location.origin : DEFAULT_SERVER);
@@ -1149,6 +1205,88 @@
     try { await api("/api/connect/reset", { method: "POST" }); toast("已重置，请重新扫码"); renderConnect(await api("/api/connect")); }
     catch (e) { toast("重置失败：" + e.message); }
   });
+  // ---- AI tools installed on the computer (server/paperscroll/agents.py). Off by default: nothing is ever sent to a
+  // model until the user turns it on here, and then only when they tap 解释 in the reader.
+  let aiOn = false;
+  async function loadAgents(refresh) {
+    $("#s-agents").textContent = refresh ? "正在检测…" : "…";
+    try { renderAgents(await api("/api/agents" + (refresh ? "?refresh=1" : ""), { timeout: 60000 })); }
+    catch (e) { $("#s-agents").textContent = "检测失败：" + e.message; }
+  }
+  function agentState(p) {
+    if (p.usable) return p.headless === "verified" ? '<b class="ok">可用</b>' : '<b class="ok">可用 · 实验</b>';
+    if (p.signed_in === false) return '<b class="warn">未登录</b>';
+    return p.headless === "none" ? '<span class="muted">仅检测</span>' : '<span class="muted">不可用</span>';
+  }
+  // "本周已用 23%，12月3日 08:00 重置" from the windows the tool reports
+  function usageText(u) {
+    if (!u) return "";
+    const win = (m) => (m >= 10000 ? "本周" : m >= 1440 ? `${Math.round(m / 1440)} 天内` : m >= 60 ? `${Math.round(m / 60)} 小时内` : `${m} 分钟内`);
+    const when = (t) => { if (!t) return ""; const d = new Date(t * 1000); return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+    const at = u.at ? new Date(u.at) : null;
+    return "额度：" + u.windows.map((w) => `${win(w.minutes)}已用 ${w.used}%（剩 ${Math.max(0, Math.round(100 - w.used))}%${w.resets_at ? "，" + when(w.resets_at) + " 重置" : ""}）`).join("；") +
+      (at && !isNaN(at) ? `<br><span class="muted">${esc(u.source || "")}，${at.getMonth() + 1}月${at.getDate()}日 ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}</span>` : "");
+  }
+  function renderAgents(r) {
+    const ps = r.providers || [], shown = ps.filter((p) => p.installed), missing = ps.filter((p) => !p.installed);
+    const usable = ps.filter((p) => p.usable);
+    aiOn = !!r.enabled;
+    $$("#s-ai-on button").forEach((b) => { b.classList.toggle("on", b.dataset.v === (aiOn ? "1" : "0")); b.disabled = !usable.length && b.dataset.v === "1"; });
+    $("#s-ai-why").innerHTML = !usable.length ? "<span>没有可用的 AI 工具，不能开启</span>"
+      : aiOn ? "<b>已开启</b> · 只在你点「解释」时调用" : "<span>已关闭：不会调用任何模型</span>";
+    $("#s-agents").innerHTML = (shown.length ? shown.map((p) => {
+      const ml = p.model_list || [];
+      const sel = ml.length ? `<div class="row"><span>模型</span><select class="agent-model">${ml.map((m) =>
+        `<option value="${esc(m.id)}" ${m.id === p.model ? "selected" : ""}>${esc(m.name)}${m.cheapest ? "（最省额度）" : ""}</option>`).join("")}</select></div>` : "";
+      return `<div class="agent" data-id="${esc(p.id)}">
+        <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.vendor)}${p.version ? " · " + esc(p.version) : ""}</span> ${agentState(p)}</div>
+        ${sel}
+        ${p.usable && p.usage ? `<div class="agent-usage">${usageText(p.usage)}</div>` : p.usable && (p.id === "codex" || p.id === "claude") ? '<div class="muted">额度：用过一次后显示</div>' : ""}
+        ${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}
+        ${p.usable ? `<div><button class="btn ghost small agent-test" ${aiOn ? "" : "disabled"}>测试连通</button><span class="agent-res muted">${aiOn ? "" : " 开启后才能测试（会用一点额度）"}</span></div>` : ""}
+      </div>`;
+    }).join("") : '<div class="agent">没检测到 AI 工具。装好 Codex、Claude Code、Gemini CLI 或 Ollama 后点「重新检测」。</div>') +
+      (missing.length ? `<div class="muted agent-missing">未检测到：${esc(missing.map((p) => p.name).join("、"))}</div>` : "");
+    const dflt = usable.find((p) => p.id === r.default) ? r.default : "";
+    $("#s-agent-default").innerHTML = (dflt ? "" : `<option value="">${usable.length ? `自动（${esc(usable[0].name)}）` : "—"}</option>`) +
+      usable.map((p) => `<option value="${esc(p.id)}" ${p.id === dflt ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+    if (r.default && !dflt && usable.length) $("#s-ai-why").innerHTML += `<br><span>默认的 ${esc((ps.find((p) => p.id === r.default) || {}).name || r.default)} 不可用，暂时改用 ${esc(usable[0].name)}</span>`;
+    $$("#s-agents .agent-test").forEach((b) => b.addEventListener("click", () => testAgent(b)));
+  }
+  $("#s-ai-on").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    $$("#s-ai-on button").forEach((x) => x.classList.toggle("on", x === b));
+  });
+  async function testAgent(btn) {
+    const id = btn.closest(".agent").dataset.id, out = btn.nextElementSibling;
+    btn.disabled = true; out.textContent = " 运行中…（第一次可能要半分钟以上）";
+    try {
+      const { job } = await api("/api/agents/test", { method: "POST", body: { provider: id } });
+      for (;;) {
+        await new Promise((res) => setTimeout(res, 2000));
+        const j = await api("/api/agents/job/" + job);
+        if (j.state === "running") { out.textContent = ` 运行中… ${Math.round(Date.now() / 1000 - j.started)} 秒`; continue; }
+        const m = j.result && j.result.model;
+        out.textContent = j.state === "done" ? ` ✓ ${j.result.seconds} 秒${m ? " · " + m : ""}` : " ✗ " + j.error;
+        break;
+      }
+    } catch (e) { out.textContent = " ✗ " + e.message; }
+    btn.disabled = false;
+  }
+  $("#s-agent-refresh").addEventListener("click", () => loadAgents(true));
+  $("#s-agent-save").addEventListener("click", async () => {
+    const models = {};
+    $$("#s-agents .agent").forEach((a) => { const s = $(".agent-model", a); if (s) models[a.dataset.id] = s.value; });
+    const on = ($("#s-ai-on button.on") || {}).dataset?.v === "1";
+    try {
+      const body = { provider: $("#s-agent-default").value, models };
+      if (on !== aiOn) body.enabled = on;
+      renderAgents(await api("/api/agents/settings", { method: "PUT", body, timeout: 60000 }));
+      window.psExplain?.refresh();
+      toast("已保存");
+    } catch (e) { toast("保存失败：" + e.message); }
+  });
+
   function renderTranslate(t) {
     $("#s-tr-lang").innerHTML = Object.entries(t.langs).map(([k, v]) => `<option value="${esc(k)}" ${k === t.lang ? "selected" : ""}>${esc(v)}</option>`).join("");
     const u = t.usage;
@@ -1240,8 +1378,14 @@
     else t.value = t.value.trim() ? t.value.trim() + "; " + b.textContent : b.textContent;
   });
   const CAT_NAMES = Object.fromEntries((window.ARXIV_CATS || []).flatMap((g) => g.items.map(([k, , zh]) => [k, zh])));
-  // the code shown next to a category: arXiv's own code, or the source for bioRxiv / medRxiv / journals
-  const catCode = (k) => ({ journal: "期刊", biorxiv: "bioRxiv", medrxiv: "medRxiv" }[k.split(".")[0]] || k);
+  const CONFS = new Set((window.ARXIV_CATS || []).flatMap((g) => g.items.filter(([, en]) => en === "Conference").map(([k]) => k)));
+  // journals and conferences added by search (OpenAlex): name and type, sent along when the library is saved
+  let venueMeta = {};
+  function learnVenues(map) {
+    for (const [k, v] of Object.entries(map || {})) { CAT_NAMES[k] = v.name; if (v.type === "conference") CONFS.add(k); }
+  }
+  // the code shown next to a category: arXiv's own code, or the source for bioRxiv / medRxiv / journals / conferences
+  const catCode = (k) => (k.startsWith("journal.") ? (CONFS.has(k) ? "会议" : "期刊") : { biorxiv: "bioRxiv", medrxiv: "medRxiv" }[k.split(".")[0]] || k);
   function renderCats() {
     renderTopicSugg();
     $("#s-cats").innerHTML = cats.map((c, i) => `<span class="chip"><b>${esc(catCode(c))}</b>${CAT_NAMES[c] ? `<span class="cn">${esc(CAT_NAMES[c])}</span>` : ""}<button data-i="${i}" aria-label="删除 ${esc(c)}">×</button></span>`).join("");
@@ -1251,12 +1395,15 @@
     if (!catsLoaded) { toast("正在读取设置，稍等"); return; }
     const FIELDS = window.ARXIV_FIELDS || [];
     openSheet(`<h3>选择类目与来源</h3>
-      <p class="hint">arXiv 类目、bioRxiv / medRxiv 学科和各领域顶级期刊都在这里。勾选想看的，点「完成」后再点论文库里的「保存」开始同步。选得越多，同步越慢、占用空间越大。</p>
+      <p class="hint">arXiv 类目、bioRxiv / medRxiv 学科、各领域的顶级会议和期刊都在这里。勾选想看的，点「完成」后再点论文库里的「保存」开始同步。选得越多，同步越慢、占用空间越大。</p>
       <div class="cp-label">按研究方向一键添加</div>
       <div class="ob-fields cp-fields">${FIELDS.map((f, i) => `<button data-f="${i}">${esc(f.name)}</button>`).join("")}</div>
+      <div class="cp-label">搜索任意期刊或会议（OpenAlex）</div>
+      <div class="cp-venue"><input id="cp-vq" placeholder="输入名称，例如 IEEE Transactions on Geoscience / SIGMOD" autocomplete="off"><button class="btn ghost small" id="cp-vgo">搜索</button></div>
+      <div id="cp-vres" class="cat-picker"></div>
       <div class="cp-label">或者逐个挑选</div>
       <div class="cp-jump">${(window.ARXIV_CATS || []).map((g, i) => `<button data-g="${i}">${esc(g.zh)}</button>`).join("")}</div>
-      <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO / 神经科学 / Nature" autocomplete="off">
+      <input id="cp-q" placeholder="搜索：机器人 / robotics / cs.RO / 神经科学 / Nature / CVPR" autocomplete="off">
       <div id="cp-list" class="cat-picker"></div>
       <div class="cp-done"><span id="cp-n" class="muted"></span><button class="btn ghost small" id="cp-clear">全部清空</button><button class="btn" id="cp-ok">完成</button></div>`);
     const list = $("#cp-list");
@@ -1297,6 +1444,33 @@
       if (e.target.checked) { if (!cats.includes(k)) cats.push(k); } else cats = cats.filter((x) => x !== k);
       $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
     });
+    // any journal or conference in OpenAlex: the most active first, with its CCF / CORE level when ranked
+    const vres = $("#cp-vres");
+    let found = [];
+    const vsearch = async () => {
+      const q = $("#cp-vq").value.trim(); if (q.length < 2) return;
+      vres.innerHTML = `<p class="empty">搜索中…</p>`;
+      try { found = (await api("/api/venues/search?q=" + encodeURIComponent(q), { timeout: 30000 })).items; }
+      catch (err) { vres.innerHTML = `<p class="empty">搜索失败：${esc(err.message)}</p>`; return; }
+      vres.innerHTML = found.length ? found.map((v, i) => {
+        const k = "journal." + v.id, tier = [v.ccf && "CCF-" + v.ccf, v.core && "CORE " + v.core].filter(Boolean).join(" · ");
+        return `<label class="cp-item"><input type="checkbox" data-v="${i}" value="${esc(k)}" ${cats.includes(k) ? "checked" : ""}>` +
+          `<code>${v.type === "conference" ? "会议" : "期刊"}</code><span class="zh">${esc(v.name)}</span>` +
+          `<span class="en">${esc([v.publisher, `近两年 ${v.recent} 篇`, tier, v.oa ? "开放获取" : ""].filter(Boolean).join(" · "))}</span></label>`;
+      }).join("") : `<p class="empty">OpenAlex 里没有找到</p>`;
+    };
+    $("#cp-vgo").addEventListener("click", vsearch);
+    $("#cp-vq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); vsearch(); } });
+    vres.addEventListener("change", (e) => {
+      const v = found[+e.target.dataset.v]; if (!v) return;
+      const k = "journal." + v.id;
+      if (e.target.checked) {
+        if (!cats.includes(k)) cats.push(k);
+        venueMeta[v.id] = { name: v.short || v.name, type: v.type };
+        learnVenues({ [k]: { name: v.short || v.name, type: v.type } });
+      } else cats = cats.filter((x) => x !== k);
+      $("#cp-n").textContent = `已选 ${cats.length} 个`; renderCats();
+    });
     $("#cp-ok").addEventListener("click", () => { closeSheet(); renderCats(); toast("记得点「保存」开始同步"); });
   }
   $("#s-cat-pick").addEventListener("click", openCatPicker);
@@ -1308,7 +1482,7 @@
   });
   $("#s-save-lib").addEventListener("click", async () => {
     if (!cats.length) { toast("至少选一个类目"); return; }
-    const body = { categories: cats, window_days: +$("#s-window").value };
+    const body = { categories: cats, window_days: +$("#s-window").value, venues: venueMeta };
     const key = $("#s-s2key").value.trim(); if (key) body.s2_api_key = key;
     const oak = $("#s-oakey").value.trim(); if (oak) body.openalex_api_key = oak;
     try { const s = await api("/api/config", { method: "PUT", body }); $("#s-s2key").value = ""; $("#s-oakey").value = ""; renderStatus(s); toast("已保存，后台开始同步"); }

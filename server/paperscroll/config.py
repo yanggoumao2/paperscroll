@@ -30,6 +30,9 @@ DEFAULTS = {
     "host": "0.0.0.0",       # reachable from phones on the same Wi-Fi; every request needs the pairing token (auth.py)
     "auto_tailscale": False,  # desktop app: forward port 8766 over Tailscale automatically when Tailscale is signed in
     "port": 8765,
+    "ai_enabled": False,      # AI explanations (ai.py): off until the user turns them on; off = no model is ever called
+    "agent_provider": "codex",  # preferred installed tool (agents.py); falls back to the first usable one
+    "agent_models": {},       # tool -> model; unset = the cheapest that tool offers (agents.models_for)
     "recommender": "v2",     # "v1" = the original Rocchio ranking
 }
 

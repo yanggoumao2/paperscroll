@@ -314,6 +314,11 @@ class NativeWindow:
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         ico = BASE / "desktop" / ("icon.ico" if sys.platform == "win32" else "icon.png")
+        if sys.platform == "win32":   # WebView2: keep the window's own HTTP cache small (it grew to 70 MB)
+            from paperscroll import storage
+            extra = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
+            if "--disk-cache-size" not in extra:
+                os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (extra + f" --disk-cache-size={storage.WEBVIEW_CACHE}").strip()
         webview.start(private_mode=False, storage_path=str(config.DATA / "webview"),
                       icon=str(ico) if ico.exists() else None)
 

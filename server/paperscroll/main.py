@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -33,6 +34,8 @@ async def lifespan(app: FastAPI):
     db.init()
     auth.token()   # created on first start
     jobs.start()
+    from . import storage   # caches over their limits (older versions had none): trim them once, in the background
+    threading.Thread(target=storage.housekeeping, daemon=True, name="housekeeping").start()
     cfg = config.load()
     if cfg.get("host") in ("0.0.0.0", "::"):
         from . import discovery
@@ -205,7 +208,20 @@ def status():
             # only the last 4 characters, so you can see which key is saved (every request here is from a paired device)
             "keys": {k: _tail(cfg.get(f"{k}_api_key")) for k in ("openalex", "s2", "deepl")},
             "openalex_usage": _oa_usage(),
-            "translate_lang": cfg.get("translate_lang", "ZH-HANS"), "oa_enriched": oa, "web_version": web_version()}
+            "translate_lang": cfg.get("translate_lang", "ZH-HANS"), "oa_enriched": oa, "web_version": web_version(),
+            "venue_names": _venue_names(cfg["categories"])}
+
+
+def _venue_names(cats: list[str]) -> dict:
+    """journal.<id> -> {name, type} for the followed journals and conferences (names for the settings chips)."""
+    from . import sources
+    v = sources.venues()
+    out = {}
+    for c in cats:
+        head, _, sid = c.partition(".")
+        if head == "journal" and sid in v:
+            out[c] = {"name": v[sid]["name"], "type": v[sid].get("type") or "journal"}
+    return out
 
 
 class ConfigIn(BaseModel):
@@ -215,6 +231,7 @@ class ConfigIn(BaseModel):
     openalex_api_key: str | None = None
     deepl_api_key: str | None = None
     translate_lang: str | None = None
+    venues: dict[str, dict] | None = None   # journals / conferences added by search: OpenAlex id -> {name, type}
 
 
 CAT_RE = re.compile(r"^[a-z\-]+(\.[A-Za-z0-9\-]+)?$")   # arXiv codes, biorxiv.neuroscience, journal.S137773608
@@ -249,6 +266,15 @@ def put_config(c: ConfigIn):
         if bad or not cats:
             raise HTTPException(400, f"invalid categories: {bad}")
         cfg["categories"] = list(dict.fromkeys(cats))
+    if c.venues is not None or c.categories is not None:
+        from . import sources
+        known = dict(cfg.get("venues") or {})
+        for sid, v in (c.venues or {}).items():
+            if sources.SOURCE_ID.match(sid) and isinstance(v, dict) and isinstance(v.get("name"), str) and v["name"].strip():
+                known[sid] = {"name": v["name"].strip()[:200],
+                              "type": "conference" if v.get("type") == "conference" else "journal"}
+        # keep only venues still followed
+        cfg["venues"] = {k: v for k, v in known.items() if f"journal.{k}" in cfg["categories"]}
     if c.window_days is not None:
         cfg["window_days"] = max(7, min(730, c.window_days))
     if c.s2_api_key is not None:
@@ -298,6 +324,17 @@ class FeedIn(BaseModel):
     pin: str | None = None
 
 
+_bg: set = set()   # background tasks kept alive until done
+
+
+async def _warm_after(task, ids):
+    try:
+        await task
+    except Exception:
+        pass
+    await figures.warm(ids)
+
+
 @app.post("/api/feed")
 async def feed(f: FeedIn):
     cfg = config.load()
@@ -305,6 +342,9 @@ async def feed(f: FeedIn):
         await asyncio.to_thread(INDEX.ready.wait, 90)
     ids, exp, why = rank.feed(max(1, min(20, f.n)), int(cfg["window_days"]), f.pin, cfg.get("recommender", "v2"))
     task = asyncio.ensure_future(figures.ensure(ids))
+    # then make the pictures themselves right away, in the background: by the time the phone asks, they are on disk
+    _bg.add(w := asyncio.ensure_future(_warm_after(task, ids)))
+    w.add_done_callback(_bg.discard)
     try:   # wait briefly for figures/affiliations; the rest is fetched lazily by /api/img
         await asyncio.wait_for(asyncio.shield(task), 1.5)   # the card shows the picture whenever it arrives
     except asyncio.TimeoutError:
@@ -363,6 +403,130 @@ def translate_info():
     cfg = config.load()
     return {"langs": tr.LANGS, "lang": cfg.get("translate_lang", tr.DEFAULT_LANG),
             "has_key": bool(cfg.get("deepl_api_key")), "usage": tr.usage()}
+
+
+# ------------------------------------------------------------------ AI tools installed on this computer (agents.py)
+
+@app.get("/api/agents")
+def agents_list(refresh: bool = False):
+    """Detection, models and quota left. Reads local files and runs --version / login checks only: no model call."""
+    from . import agents
+    cfg = config.load()
+    ps = [dict(p) for p in agents.detect(force=refresh)]
+    for p in ps:
+        if p["usable"]:
+            p["model_list"] = agents.models_for(p["id"])
+            p["model"] = agents.model_for(p["id"])
+            p["usage"] = agents.usage(p["id"])
+    return {"providers": ps, "enabled": bool(cfg.get("ai_enabled")), "default": cfg.get("agent_provider", "")}
+
+
+class AgentSettingsIn(BaseModel):
+    enabled: bool | None = None
+    provider: str | None = None
+    models: dict[str, str] | None = None
+
+
+@app.put("/api/agents/settings")
+def agents_settings(s: AgentSettingsIn):
+    from . import agents
+    cfg = config.load()
+    if s.provider is not None:
+        if s.provider and s.provider not in agents.BY_ID:
+            raise HTTPException(400, "unknown AI tool")
+        cfg["agent_provider"] = s.provider
+    if s.models is not None:
+        ms = dict(cfg.get("agent_models") or {})
+        for pid, m in s.models.items():
+            if pid not in agents.BY_ID or (m and not agents.MODEL_RE.match(m)):
+                raise HTTPException(400, "bad model")
+            ms[pid] = m
+        cfg["agent_models"] = ms
+    if s.enabled is not None:
+        if s.enabled and not any(p["usable"] for p in agents.detect()):
+            raise HTTPException(400, "这台电脑上没有可用的 AI 工具，不能开启")
+        cfg["ai_enabled"] = s.enabled
+    config.save(cfg)
+    return agents_list()
+
+
+class AgentTestIn(BaseModel):
+    provider: str
+
+
+@app.post("/api/agents/test")
+def agents_test(t: AgentTestIn):
+    from . import agents
+    if t.provider not in agents.BY_ID:
+        raise HTTPException(400, "unknown AI tool")
+    if not config.load().get("ai_enabled"):
+        raise HTTPException(400, "先打开「使用 AI 工具」开关；关闭时不会调用任何模型")
+    return {"job": agents.submit("test", agents.self_test, t.provider)}
+
+
+@app.get("/api/ai/state")
+def ai_state():
+    from . import ai
+    return ai.state()
+
+
+class ExplainIn(BaseModel):
+    id: str
+    kind: str                         # "sent": whole sentences of one paragraph; "eq": a display formula
+    anchor: str                       # the paragraph's or formula's key in the reader (ai.paragraph_keys)
+    range: list[int] | None = None    # sentences [first, last] within the paragraph
+    text: str                         # those sentences (formulas as $tex$), or the formula's TeX
+    tag: str | None = None            # the formula's number, "(3)"
+    question: str | None = None       # a follow-up question about the same unit
+    regen: bool = False
+
+
+@app.get("/api/venues/search")
+def venues_search(q: str = ""):
+    """Any journal or conference in OpenAlex, to follow it (one OpenAlex request)."""
+    from . import sources
+    try:
+        return {"items": sources.search_venues(q)}
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"OpenAlex 暂时连不上：{e.__class__.__name__}")
+
+
+@app.get("/api/storage")
+def storage_usage():
+    from . import storage
+    return storage.usage()
+
+
+@app.post("/api/storage/clean")
+async def storage_clean():
+    """清理缓存: figures, full texts and AI conversations, except those of liked, saved or noted papers."""
+    from . import storage
+    out = await asyncio.to_thread(storage.housekeeping, True)
+    return {"done": out, **storage.usage()}
+
+
+@app.get("/api/ai/history/{pid:path}")
+def ai_history(pid: str):
+    from . import ai
+    return {"items": ai.history(pid)}
+
+
+@app.post("/api/ai/explain")
+async def ai_explain(e: ExplainIn):
+    from . import agents, ai
+    try:
+        return await ai.explain(e.id, e.model_dump(exclude={"id", "regen"}), regen=e.regen)
+    except agents.AgentError as ex:
+        raise HTTPException(400, str(ex))
+
+
+@app.get("/api/agents/job/{jid}")
+def agents_job(jid: str):
+    from . import agents
+    j = agents.JOBS.get(jid)
+    if not j:
+        raise HTTPException(404, "unknown job")
+    return j
 
 
 @app.get("/api/connect")

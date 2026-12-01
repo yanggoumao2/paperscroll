@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
 import json
 import logging
 import re
@@ -230,8 +231,82 @@ async def _pdf_cover(pid: str) -> bytes | None:
     return await asyncio.to_thread(_render_isolated, r.content) or b""
 
 
+_making: dict[str, asyncio.Task] = {}   # pid -> the download in progress (the feed's warm-up and the phone share it)
+
+
+FIG_KEEP_DAYS = 30           # a figure not shown for this long is removed (made again if the card comes back)
+FIG_MAX = 300_000_000        # and the folder never grows past this: least recently shown first
+
+
+def prune(keep_days: int = FIG_KEEP_DAYS, max_bytes: int = FIG_MAX) -> dict:
+    """Remove card figures not shown for keep_days or whose paper left the library, then the least recently shown
+    until the folder is below max_bytes. Never those of liked, saved or noted papers."""
+    import os, time
+    from . import storage
+    d = config.FIG_DIR
+    if not d.exists():
+        return {"removed": 0, "freed": 0, "size": 0}
+    keep = {_safe(p) for p in storage.kept_ids()}
+    con = db.connect()
+    try:
+        live = {_safe(r["id"]) for r in con.execute("SELECT id FROM papers")}
+    finally:
+        con.close()
+    now, files = time.time(), []
+    for f in d.iterdir():
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        if f.is_file():
+            files.append([f, st.st_mtime, st.st_size, f.stem in keep])
+    removed = freed = 0
+    for item in files:
+        f, mtime, size, kept = item
+        if not kept and (f.stem not in live or now - mtime > keep_days * 86400):
+            f.unlink(missing_ok=True); removed += 1; freed += size; item[2] = 0
+    total = sum(x[2] for x in files)
+    for f, mtime, size, kept in sorted(files, key=lambda x: x[1]):
+        if total <= max_bytes:
+            break
+        if size and not kept:
+            f.unlink(missing_ok=True); removed += 1; freed += size; total -= size
+    if removed:
+        log.info("figures: removed %d files, %.1f MB", removed, freed / 1e6)
+    return {"removed": removed, "freed": freed, "size": total}
+
+
 async def image_bytes(pid: str) -> bytes | None:
     """Return a phone-sized JPEG of the key figure (or of the PDF's first page), cached on disk."""
+    path = config.FIG_DIR / f"{_safe(pid)}.jpg"
+    if path.exists():
+        try:
+            os.utime(path, None)   # shown now: housekeeping removes what was not shown for a while
+        except OSError:
+            pass
+        return path.read_bytes()
+    t = _making.get(pid)
+    if t is None:
+        t = _making[pid] = asyncio.ensure_future(_image_bytes(pid))
+        t.add_done_callback(lambda _t: _making.pop(pid, None))
+    return await asyncio.shield(t)
+
+
+async def warm(pids: list[str]) -> None:
+    """Make the figures of a batch the feed just handed out, before the phone asks: the cards then open with their
+    picture instead of waiting for (or failing on) a download from arXiv."""
+    sem = asyncio.Semaphore(4)
+
+    async def one(pid: str):
+        async with sem:
+            try:
+                await image_bytes(pid)
+            except Exception as ex:   # the phone's own request will try again
+                log.info("figure warm-up failed %s: %r", pid, ex)
+    await asyncio.gather(*(one(p) for p in pids))
+
+
+async def _image_bytes(pid: str) -> bytes | None:
     config.FIG_DIR.mkdir(parents=True, exist_ok=True)
     path = config.FIG_DIR / f"{_safe(pid)}.jpg"
     none = path.with_suffix(".none")   # no picture could be made: do not download the PDF again on every view

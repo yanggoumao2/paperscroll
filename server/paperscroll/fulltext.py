@@ -30,7 +30,7 @@ from . import config
 
 log = logging.getLogger("paperscroll.fulltext")
 UA = "paperscroll/0.1 (personal paper reader)"
-VERSION = 4                      # bump when the converter changes: cached documents are rebuilt
+VERSION = 5                      # bump when the converter changes: cached documents are rebuilt
 PID = re.compile(r"^(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$")
 IMG_MAX = 40_000_000
 SHRINK_OVER = 1_500_000
@@ -56,6 +56,10 @@ def _safe(pid: str) -> str:
 
 VOID = {"img", "br", "hr", "meta", "link", "input", "col", "source", "wbr", "area", "base", "embed", "param", "track"}
 
+
+
+def _is_row(x) -> bool:
+    return x.tag == "tr" or "ltx_tr" in x.cls
 
 class Node:
     __slots__ = ("tag", "attrs", "children", "parent")
@@ -315,7 +319,8 @@ class Converter:
     def figure(self, n: Node) -> str:
         cap_node = n.find(lambda x: x.tag == "figcaption")
         cap = self.kids(cap_node).strip() if cap_node is not None else ""
-        tables = [t for t in n.find_all(lambda x: x.tag == "table" and "ltx_tabular" in x.cls and x.find(lambda y: y.tag == "tr"))]
+        # LaTeXML writes tabulars as <table>, or, inside a minipage, as <span class="ltx_tabular"> with ltx_tr/ltx_td spans
+        tables = [t for t in n.find_all(lambda x: "ltx_tabular" in x.cls and x.find(_is_row))]
         imgs = [self.img(i) for i in n.find_all(lambda x: x.tag in ("img", "object"))]
         imgs = [i for i in imgs if i]
         fid = escape(n.attrs.get("id", ""))
@@ -330,10 +335,10 @@ class Converter:
 
     def table(self, n: Node) -> str:
         rows = []
-        for r in n.find_all(lambda x: x.tag == "tr"):
+        for r in n.find_all(_is_row):
             cells = []
             for c in r.children:
-                if not isinstance(c, Node) or c.tag not in ("td", "th"):
+                if not isinstance(c, Node) or not (c.tag in ("td", "th") or "ltx_td" in c.cls):
                     continue
                 cls = c.cls
                 k = []
@@ -345,7 +350,8 @@ class Converter:
                 if "ltx_border_l" in cls: k.append("bl")
                 span = "".join(f' {a}="{escape(c.attrs[a])}"' for a in ("colspan", "rowspan") if c.attrs.get(a, "").isdigit())
                 kc = f' class="{" ".join(k)}"' if k else ""
-                cells.append(f"<{c.tag}{kc}{span}>{self.kids(c).strip()}</{c.tag}>")
+                ct = "th" if c.tag == "th" else "td"
+                cells.append(f"<{ct}{kc}{span}>{self.kids(c).strip()}</{ct}>")
             if cells:
                 rows.append("<tr>" + "".join(cells) + "</tr>")
         return f'<div class="tw"><table>{"".join(rows)}</table></div>' if rows else ""
@@ -605,8 +611,8 @@ async def pdf(pid: str) -> bytes | None:
 
 # ------------------------------------------------------------------ cache housekeeping
 
-KEEP_DAYS = 60
-CACHE_MAX = 1_500_000_000
+KEEP_DAYS = 30
+CACHE_MAX = 300_000_000
 
 
 def _touch(path) -> None:
