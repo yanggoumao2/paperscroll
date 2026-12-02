@@ -2,6 +2,15 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.6.1 — 2026-12-02
+
+- README (English and Chinese) describes the 0.6.0 features: AI explanations and questions, PDF paragraphs,
+  contents and page numbers, journals and conferences, Figure 1 from PDFs, bounded storage.
+- The Android app carries the same version number as PaperScroll (0.6.1).
+- LICENSE: an additional permission for a contributor who helped the project (@orbit-nomad), and his GitHub
+  account named correctly.
+- No change to how the app works; see 0.6.0 below for what is new.
+
 ## 0.6.0 — 2026-12-02
 
 **Full-text reader**
