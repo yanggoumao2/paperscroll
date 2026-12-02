@@ -2,6 +2,23 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.6.2 — 2026-12-02
+
+- First library build no longer hangs on 「正在建立论文库」 when arXiv cannot be reached (common in mainland
+  China without a proxy). A failed arXiv fetch used to stop the whole sync, so bioRxiv / medRxiv / journals /
+  conferences were never fetched and the page kept showing "arXiv". Now each source fails on its own: the
+  others are still fetched, embedded and shown, and the failed one is fetched again later.
+- A failed sync is retried automatically after 10, 20 and 40 minutes, then hourly, instead of waiting for the
+  next scheduled sync or a restart.
+- The feed says when the library could not be built, with the reason (cannot connect to export.arxiv.org,
+  timeout, or rate-limited by arXiv), a proxy hint and the next retry time; its button now starts a new sync
+  (重新同步). 设置 shows the retry time as well.
+- arXiv: an unreachable server is detected in about 15 seconds instead of several minutes; the first page is
+  small, so progress shows within seconds.
+- The list of data sources at the bottom of the feed names all sources (bioRxiv, medRxiv, OpenAlex venues,
+  Europe PMC).
+- Android app 0.6.2 (same number as PaperScroll; no change in the app itself).
+
 ## 0.6.1 — 2026-12-02
 
 - README (English and Chinese) describes the 0.6.0 features: AI explanations and questions, PDF paragraphs,

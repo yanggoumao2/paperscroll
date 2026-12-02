@@ -21,6 +21,7 @@ NS = {
     "os": "http://a9.com/-/spec/opensearch/1.1/",
 }
 PAGE = 1000
+FIRST_PAGE = 100
 DELAY = 3.2  # arXiv asks for >= 3 s between requests
 UA = "paperscroll/0.1 (personal paper reader)"
 
@@ -63,14 +64,19 @@ def _get(client: httpx.Client, params: dict) -> ET.Element:
     last = None
     for attempt in range(6):
         try:
-            r = client.get(API, params=params, timeout=90)
+            # connecting fails fast when export.arxiv.org is unreachable (no proxy); a slow page may take a while
+            r = client.get(API, params=params, timeout=httpx.Timeout(90, connect=15))
             if r.status_code == 200:
                 return ET.fromstring(r.content)
-            last = f"HTTP {r.status_code}"
+            last = f"HTTP {r.status_code}" + ("（arXiv 限流）" if r.status_code in (429, 503) else "")
+        except httpx.ConnectError as ex:
+            last = f"连不上 export.arxiv.org（{type(ex).__name__}）"
+        except httpx.TimeoutException as ex:
+            last = f"连接 export.arxiv.org 超时（{type(ex).__name__}）"
         except Exception as ex:  # network hiccup
             last = repr(ex)
         time.sleep(min(60, 5 * 2 ** attempt))
-    raise RuntimeError(f"arXiv API failed: {last}")
+    raise RuntimeError(f"arXiv API 请求失败：{last}")
 
 
 def fetch_window(cats: list[str], start: datetime, end: datetime, progress=None):
@@ -80,7 +86,8 @@ def fetch_window(cats: list[str], start: datetime, end: datetime, progress=None)
     pos, total, empty_retries = 0, None, 0
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True) as client:
         while True:
-            root = _get(client, {"search_query": q, "start": pos, "max_results": PAGE,
+            # the first page is small: progress appears within seconds and a slow full page cannot time out first
+            root = _get(client, {"search_query": q, "start": pos, "max_results": PAGE if pos else FIRST_PAGE,
                                  "sortBy": "submittedDate", "sortOrder": "descending"})
             total = int(root.findtext("os:totalResults", default="0", namespaces=NS))
             entries = root.findall("a:entry", NS)

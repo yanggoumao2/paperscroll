@@ -492,15 +492,21 @@
       if (state.offline) { state.offline = false; $(".offline-bar")?.remove(); }
       if (!r.cards.length) {
         const j = r.job || {};
-        const html = r.indexed === 0
-          ? `<div class="big">正在建立论文库</div><div class="small">${esc(j.step || "")} ${esc(j.ingest || "")} ${esc(j.embed || "")}<br>首次建库约 10–30 分钟</div><button class="btn ghost" id="retry">再试一次</button>`
+        const failed = j.state === "error";
+        const html = r.indexed === 0 && failed
+          ? `<div class="big">论文库没能建好</div><div class="small">${esc(j.last_error || "同步出错")}<br>请检查网络：国内访问 arXiv 通常需要开代理${j.retry_at ? `<br>${esc(j.retry_at.slice(11, 16))} 自动重试` : ""}</div><button class="btn ghost" id="retry" data-sync="1">重新同步</button>`
+          : r.indexed === 0
+          ? `<div class="big">正在建立论文库</div><div class="small">${esc(j.step || "")} ${esc(j.ingest || "")} ${esc(j.step === "embedding" ? j.embed || "" : "")}<br>首次建库约 10–30 分钟</div><button class="btn ghost" id="retry">刷新</button>`
           : r.pending
           ? `<div class="big">正在更新</div><div class="small">还有 ${Number(r.pending).toLocaleString()} 篇正在建立索引<br>${esc(j.step || "")} ${esc(j.embed || "")}</div><button class="btn ghost" id="retry">再试一次</button>`
           : `<div class="big">已经看完了</div><div class="small">可在设置中增加预印本保留天数、放宽主题贴合或重置已看</div><button class="btn ghost" id="retry">再试一次</button>`;
         if (!state.cards.length) {
           feedEl.innerHTML = "";
           showMsg(html);
-          $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
+          $("#retry")?.addEventListener("click", async (e) => {
+            if (e.target.dataset.sync) { try { await api("/api/sync", { method: "POST" }); } catch (_) {} }
+            showMsg(""); loadMore();
+          });
         } else {   // cards already shown: end the feed with a page that says why, instead of just stopping
           $$(".card.skeleton, .feed-end", feedEl).forEach((x) => x.remove());
           const end = document.createElement("div");
@@ -528,7 +534,10 @@
           $("#view-feed").appendChild(bar);
         } else {
           showMsg(`<div class="big">无法连接</div><div class="small">${esc(server() || location.origin)}</div><button class="btn ghost" id="retry">重试</button>`);
-          $("#retry")?.addEventListener("click", () => { showMsg(""); loadMore(); });
+          $("#retry")?.addEventListener("click", async (e) => {
+            if (e.target.dataset.sync) { try { await api("/api/sync", { method: "POST" }); } catch (_) {} }
+            showMsg(""); loadMore();
+          });
         }
       } else {
         toast("加载失败：" + e.message);
@@ -1181,7 +1190,7 @@
     renderKeys(s);
     const j = s.job || {};
     const st = j.state === "running" ? "同步中 · " + esc(j.step) + " " + esc(j.ingest || "") + " " + esc(j.step === "embedding" ? j.embed : j.step === "Semantic Scholar" ? j.s2 : j.step === "OpenAlex" ? j.openalex : "")
-      : j.state === "error" ? "出错 " + esc(j.last_error) : "空闲";
+      : j.state === "error" ? "出错 " + esc(j.last_error) + (j.retry_at ? ` · ${esc(j.retry_at.slice(11, 16))} 自动重试` : "") : "空闲";
     $("#s-status").innerHTML = `论文 ${s.papers.toLocaleString()} 篇 · 索引 ${s.indexed.toLocaleString()}<br>
       引用/出处补全：OpenAlex ${(s.oa_enriched || 0).toLocaleString()} · S2 ${s.s2_enriched.toLocaleString()}${j.openalex ? `<br>OpenAlex：${esc(j.openalex)}` : ""}<br>
       最新 ${esc((s.newest || "—").slice(0, 10))} · 上次同步 ${esc(j.last_sync || "—")}<br>

@@ -612,7 +612,7 @@ def ingest_all(cats: list[str], window_days: int, full: bool, progress=None, sta
             except Exception as ex:
                 log.warning("%s ingest failed: %r", name, ex)
                 if status is not None:
-                    status[name] = f"失败：{ex!r}"[:120]
+                    status[name] = f"失败：{ex}"[:160]
                 continue
             synced |= {f"{name}.{c}" for c in codes_}
         db.kv_set(f"last_{name}", now.isoformat(timespec="seconds"))

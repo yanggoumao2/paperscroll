@@ -14,9 +14,14 @@ from . import arxiv, config, db, embed, enrich, openalex, sources
 log = logging.getLogger("paperscroll.jobs")
 
 STATUS: dict = {"state": "idle", "step": "", "ingest": "", "embed": "", "s2": "", "openalex": "", "last_sync": None,
-                "last_error": None}
+                "last_error": None, "arxiv": "", "biorxiv": "", "medrxiv": "", "journal": "", "retry_at": None}
 _stop = threading.Event()
 _run_lock = threading.Lock()
+# a fetch that failed (no network, arXiv / OpenAlex unreachable or rate-limiting) is retried after 10, 20, 40, 60 min
+# instead of waiting for the next scheduled sync
+_fails = 0
+_retry_at: float | None = None
+SOURCES = {"arxiv": "arXiv", "biorxiv": "bioRxiv", "medrxiv": "medRxiv", "journal": "期刊 / 会议"}
 
 
 def _utc(s: str) -> datetime:
@@ -33,13 +38,15 @@ def _unsynced() -> set[str]:
 def run_pipeline(full: bool = False) -> None:
     if not _run_lock.acquire(blocking=False):
         return
+    global _retry_at
+    _retry_at = None   # this run is the retry; a new one is scheduled if it fails too
     again = False
     try:
         cfg = config.load()
         cats = cfg["categories"]
         window = int(cfg["window_days"])
         now = datetime.now(timezone.utc)
-        STATUS.update(state="running", last_error=None)
+        STATUS.update(state="running", last_error=None, retry_at=None, **{k: "" for k in SOURCES})
 
         all_cats = cats
         cats = [c for c in cats if sources.is_arxiv_cat(c)]   # bioRxiv / medRxiv / journals: sources.ingest_all below
@@ -52,12 +59,19 @@ def run_pipeline(full: bool = False) -> None:
 
         STATUS["step"] = "arXiv"
         prog = lambda s: STATUS.__setitem__("ingest", s)
-        if new_cats:      # first run or newly added categories: backfill the whole window
-            arxiv.ingest(new_cats, now - timedelta(days=window), now, progress=prog)
-            db.kv_set("synced_cats", json.dumps(sorted(synced_cats | set(new_cats))))
-        if old_cats:      # incremental: from 3 days before the newest paper we have
-            since = (_utc(latest) - timedelta(days=3)) if (latest and not full) else now - timedelta(days=window)
-            arxiv.ingest(old_cats, since, now, progress=prog)
+        # a failed source must not stop the others: the papers that did arrive are embedded and shown, and the
+        # failed source is fetched again later (it stays out of synced_cats, so the next run backfills it)
+        try:
+            if new_cats:      # first run or newly added categories: backfill the whole window
+                arxiv.ingest(new_cats, now - timedelta(days=window), now, progress=prog)
+                db.kv_set("synced_cats", json.dumps(sorted(synced_cats | set(new_cats))))
+            if old_cats:      # incremental: from 3 days before the newest paper we have
+                since = (_utc(latest) - timedelta(days=3)) if (latest and not full) else now - timedelta(days=window)
+                arxiv.ingest(old_cats, since, now, progress=prog)
+        except Exception as ex:
+            log.warning("arXiv ingest failed: %r", ex)
+            STATUS["arxiv"] = f"失败：{ex}"[:160]
+        STATUS["ingest"] = ""
 
         others = any(not sources.is_arxiv_cat(c) for c in all_cats)
         if others:
@@ -99,20 +113,43 @@ def run_pipeline(full: bool = False) -> None:
         if others:
             sources.tag_followed_venues()   # the enrichment just found more venues
         embed.INDEX.reload()   # citation/venue features changed
-        STATUS.update(state="idle", step="")
-        again = bool(_unsynced())   # categories were added while this run was going: fetch them now
+        failed = [f"{SOURCES[k]} {STATUS[k]}" for k in SOURCES if STATUS.get(k, "").startswith("失败")]
+        if failed:
+            STATUS.update(state="error", step="", last_error="；".join(failed))
+            _schedule_retry()
+        else:
+            STATUS.update(state="idle", step="")
+            _clear_retry()
+            again = bool(_unsynced())   # categories were added while this run was going: fetch them now
     except Exception as ex:
         log.exception("pipeline failed")
-        STATUS.update(state="error", last_error=repr(ex))
+        STATUS.update(state="error", step="", ingest="", last_error=f"{STATUS.get('step') or '同步'}：{ex}"[:200])
+        _schedule_retry()
     finally:
         _run_lock.release()
     if again and not _stop.is_set():
         trigger()
 
 
+def _schedule_retry() -> None:
+    global _fails, _retry_at
+    _fails += 1
+    minutes = min(60, 10 * 2 ** (_fails - 1))
+    _retry_at = time.time() + minutes * 60
+    STATUS["retry_at"] = datetime.fromtimestamp(_retry_at).isoformat(timespec="minutes")
+    log.info("sync failed (%d in a row): retrying in %d min", _fails, minutes)
+
+
+def _clear_retry() -> None:
+    global _fails, _retry_at
+    _fails, _retry_at = 0, None
+    STATUS["retry_at"] = None
+
+
 def trigger(full: bool = False) -> bool:
     if _run_lock.locked():
         return False
+    STATUS.update(state="running", step="准备中")   # at once, so a page that asked for the sync does not show the old error
     threading.Thread(target=run_pipeline, args=(full,), daemon=True).start()
     return True
 
@@ -125,6 +162,8 @@ def _scheduler() -> None:
         key = now.strftime("%Y-%m-%d %H:%M")
         if now.strftime("%H:%M") in cfg.get("sync_times", []) and key not in fired:
             fired.add(key)
+            trigger()
+        elif _retry_at is not None and time.time() >= _retry_at:
             trigger()
         _stop.wait(20)
 
