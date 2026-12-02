@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/83b980bd-9705-48e1-a686-40216ee145d5
 ## Why
 
 PaperScroll is **inspired by [PaperDance](https://paperdance.org)** (纸上跳舞), which showed how pleasant it is to
-browse new papers as a swipeable feed. We built PaperScroll as an open-source, self-hosted take on that idea:
+browse new papers as a swipeable feed. We built PaperScroll as a source-available, self-hosted take on that idea:
 it runs entirely on your own computer (desktop app for Windows, Linux and macOS), comes with an Android app and an iPhone/iPad home-screen app, and adds a few things of its own
 (problem / method / result at a glance, venue levels, local recommendations that learn from you).
 
@@ -231,8 +231,8 @@ Suggestions are welcome — open an issue, or pick an item and send a pull reque
 
 PaperScroll is open to everyone: bug fixes, better designs, new paper sources, docs.
 Have a better approach? Open an issue to discuss it, then fork the repository and send a pull request —
-every merged pull request makes you a contributor. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
-how to make sure you are credited. For anything else, contact **Kunyu Yang** at **kyyang26@m.fudan.edu.cn**.
+every merged pull request makes you a contributor. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow,
+how to make sure you are credited, and the terms for contributions. For anything else, contact **Kunyu Yang** at **kyyang26@m.fudan.edu.cn**.
 
 <a href="https://github.com/yanggoumao2/paperscroll/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=yanggoumao2/paperscroll" alt="Contributors">
@@ -249,5 +249,11 @@ Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICE
 
 ## License
 
-[MIT](LICENSE) © 2026 Kunyu Yang. Paper metadata, abstracts and figures belong to their authors and are shown
-under arXiv's terms; PaperScroll only caches them locally for personal reading.
+© 2026 Kunyu Yang. **Source-available, not open source**: from version 0.6.0 on, PaperScroll is licensed under the
+[PolyForm Strict License 1.0.0](LICENSE). You may read the code and use the app for noncommercial purposes; you
+may not change it, build on it or redistribute it without written permission. Contributors may change the code to
+send pull requests (see [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md)). Versions up to 0.5.2 were
+released under the MIT License and stay so. For other uses, write to kyyang26@m.fudan.edu.cn.
+
+Paper metadata, abstracts and figures belong to their authors and are shown under arXiv's terms; PaperScroll only
+caches them locally for personal reading.

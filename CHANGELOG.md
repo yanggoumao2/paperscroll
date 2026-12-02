@@ -2,6 +2,14 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## Unreleased (0.6.0)
+
+- License: from this version on, PaperScroll is source-available under the PolyForm Strict License 1.0.0 instead
+  of MIT. You may read the code and use the app for noncommercial purposes; changing it, building on it or
+  redistributing it needs written permission. Contributors may change the code to send pull requests, and grant
+  the maintainer a license to their contributions (see LICENSE and CONTRIBUTING.md). Versions up to 0.5.2 stay
+  under MIT.
+
 ## 0.5.2 — 2026-11-30
 
 - Fix (macOS): quitting PaperScroll (⌘Q, Dock → Quit, the menu bar icon's 退出) stops the background HTTP

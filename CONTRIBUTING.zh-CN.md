@@ -64,6 +64,16 @@ uv run python run.py            # http://127.0.0.1:8765
 - 行为有变化时，在 `CHANGELOG.md` 的 *Unreleased* 下记一笔，并更新文档。
 - 不要提交 `data/`、API key、你自己的服务器地址或任何隐私内容。
 
+## 贡献的授权
+
+PaperScroll 采用 PolyForm Strict License 1.0.0（见 [LICENSE](LICENSE)），源码公开但一般不允许修改。作为贡献者，你另外
+获得一项许可：**仅为**在本仓库提交 Pull Request 而在你的 fork 里修改代码，并运行修改后的副本做测试；不得以其他方式
+发布或使用修改后的版本。
+
+提交 Pull Request 即表示：这份贡献是你自己的作品（或你有权提交），并授予杨昆谕（Kunyu Yang）一项永久、全球、非独占、
+免费、不可撤销的许可，可按任何条款（包括本项目的许可证）使用、复制、修改、再许可和分发你的贡献。你的贡献仍归你所有，
+提交者署名保留。Pull Request 模板里会请你勾选确认。
+
 ## 联系
 
 杨昆谕（Kunyu Yang）— kyyang26@m.fudan.edu.cn

@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/83b980bd-9705-48e1-a686-40216ee145d5
 ## 这是什么
 
 PaperScroll **受 [PaperDance（纸上跳舞）](https://paperdance.org) 启发而开发**。PaperDance 让我们看到，用「刷」的方式浏览新论文
-可以很轻松；PaperScroll 在这个想法的基础上做成了一套开源、可自行部署的方案：完全运行在你自己的电脑上，
+可以很轻松；PaperScroll 在这个想法的基础上做成了一套源码公开、可自行部署的方案：完全运行在你自己的电脑上，
 有 Windows / Linux / macOS 桌面版和安卓 App（iPhone / iPad 用主屏幕网页版），并加入了一些自己的功能（问题 / 方法 / 结果一眼看懂、会议级别、在本地学习你偏好的推荐）。
 
 
@@ -189,7 +189,7 @@ uv run python run.py         # 启动服务，并打印带配对令牌的地址 
 
 PaperScroll 欢迎所有人一起改进：修 Bug、更好的设计方案、新的论文来源、文档都可以。
 有更好的方案？先开 Issue 讨论，再 Fork 仓库提交 Pull Request，**合并后即成为本仓库的贡献者**。
-具体流程和如何确保署名见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
+具体流程、如何确保署名以及贡献条款见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
 其他问题请联系 **杨昆谕（Kunyu Yang）**：**kyyang26@m.fudan.edu.cn**
 
 <a href="https://github.com/yanggoumao2/paperscroll/graphs/contributors">
@@ -206,5 +206,10 @@ PaperScroll 欢迎所有人一起改进：修 Bug、更好的设计方案、新�
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 Kunyu Yang。论文元数据、摘要和图片版权归原作者所有，按 arXiv 的条款展示；
-PaperScroll 只在本地缓存，供个人阅读。
+© 2026 Kunyu Yang。**源码公开，但不是开源软件**：从 0.6.0 版起，PaperScroll 采用
+[PolyForm Strict License 1.0.0](LICENSE)。你可以阅读源码、以非商业目的安装和使用；未经书面许可，不得修改、
+基于它开发或再分发（包括源码和安装包）。贡献者可以为提交 Pull Request 而修改代码（见 [LICENSE](LICENSE) 和
+[CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)）。0.5.2 及以前的版本以 MIT 许可发布，仍然有效。其他用途请联系
+kyyang26@m.fudan.edu.cn。
+
+论文元数据、摘要和图片版权归原作者所有，按 arXiv 的条款展示；PaperScroll 只在本地缓存，供个人阅读。

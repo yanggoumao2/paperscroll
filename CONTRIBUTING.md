@@ -79,6 +79,18 @@ what you are recommended.
 - Update `CHANGELOG.md` under *Unreleased* and the docs if behaviour changes.
 - Never commit `data/`, API keys, your own server address or anything private.
 
+## License of contributions
+
+PaperScroll is source-available under the PolyForm Strict License 1.0.0 (see [LICENSE](LICENSE)), which does not
+allow changes in general. As a contributor you have an additional permission: you may change the code in your
+fork **only** to propose those changes here in a pull request, and run your changed copy to test them — not to
+publish or use it otherwise.
+
+By opening a pull request you confirm that the contribution is your own work (or that you may submit it), and you
+grant Kunyu Yang a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, copy, change,
+sublicense and distribute it under any terms, including the project's license. You keep the copyright in your
+contribution and stay credited as its author. The pull request template asks you to confirm this.
+
 ## Contact
 
 Kunyu Yang — kyyang26@m.fudan.edu.cn

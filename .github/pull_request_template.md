@@ -17,3 +17,4 @@
 - [ ] `CHANGELOG.md` (*Unreleased*) and docs updated if behaviour changed / 行为变化已更新 CHANGELOG 和文档
 - [ ] No `data/`, API keys or private addresses committed / 没有提交 data/、密钥或私人地址
 - [ ] My commit email is linked to my GitHub account (so I am credited) / 提交邮箱已关联 GitHub 账号
+- [ ] I agree to the contribution terms in [CONTRIBUTING.md](https://github.com/yanggoumao2/paperscroll/blob/main/CONTRIBUTING.md#license-of-contributions) / 同意 CONTRIBUTING 中的贡献授权条款

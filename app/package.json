@@ -20,5 +20,5 @@
     "@capacitor/cli": "7.6.11"
   },
   "description": "PaperScroll Android shell (Capacitor). Asks for your PaperScroll server on first launch and loads the UI from it.",
-  "license": "MIT"
+  "license": "PolyForm-Strict-1.0.0"
 }
