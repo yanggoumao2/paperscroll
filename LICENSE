@@ -26,7 +26,7 @@ for any other purpose.
 ## Additional permission for xiaohuab
 
 In recognition of the help given to this project, Kunyu Yang additionally permits xiaohuab (GitHub
-@huhu3126137582-design) to make changes to the software and new works based on it, and to use them for any
+@orbit-nomad) to make changes to the software and new works based on it, and to use them for any
 permitted purpose under the license below, as well as to propose them for inclusion in this repository. This
 permission is personal to xiaohuab; it does not allow distributing the software or changed copies, and it can be
 extended in writing.
@@ -41,7 +41,7 @@ below. You keep the copyright in your contribution. See [CONTRIBUTING.md](CONTRI
 ## Earlier contributions under the MIT License
 
 Parts of PaperScroll were contributed by others to versions up to 0.5.2 under the MIT License (the macOS quit
-handling by xiaohuab, @huhu3126137582-design, pull requests #1 and #2). For those parts this notice applies:
+handling by xiaohuab, @orbit-nomad, pull requests #1 and #2). For those parts this notice applies:
 
 > Copyright (c) 2026 Kunyu Yang and the PaperScroll contributors
 >
