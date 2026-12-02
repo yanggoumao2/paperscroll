@@ -42,7 +42,8 @@ PaperScroll is actively maintained; this file lists user-visible changes. Dates 
 - Slow links (a relayed Tailscale connection): no blank screen while the page loads, the offline page retries
   by itself, and a UI update is downloaded before the page reloads.
 
-**Android app 0.4.0**
+**Android app**
+- The app now carries the same version number as PaperScroll (0.6.0; the previous app was 0.3.0).
 - The keyboard no longer covers text fields; off home Wi-Fi the app connects through Tailscale instead of
   giving up on the LAN address; a start-up screen covers the wait for the computer.
 

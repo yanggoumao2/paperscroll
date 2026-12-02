@@ -55,23 +55,38 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
 - One paper per screen; swipe (or mouse wheel / ↑↓ on a computer); pull down or tap ↻ for a fresh batch.
 - *At a glance*: the problem / method / result sentences picked out of the abstract (verbatim, never invented),
   with numbers such as `+12.3%` or `2.5×` highlighted.
-- Every paper has a picture: the key figure from the official arXiv HTML version, or the first page of the PDF when
-  there is none; tap for a full-screen, zoomable view.
+- Every paper has a picture: the key figure from the official arXiv HTML version, or Figure 1 cut out of the PDF
+  (the first page only when that fails); tap for a full-screen view, pinch to zoom.
 - Method name and paper type (benchmark, dataset, survey, real-robot, theory) as a kicker above the title.
 - Venue stamp with its level, e.g. **CVPR 2026 · CCF-A · CORE A\***, from the CCF list and the CORE ranking
   (computer science only).
 - Citation counts and published venues from [OpenAlex](https://openalex.org) (optionally Semantic Scholar).
 - Links to code and project pages found in the abstract; page and figure counts from the arXiv comment.
 - *Close reading*: the full abstract with each sentence coloured by its role, plus PDF / HTML / arXiv links.
-- *Sources*: arXiv, plus bioRxiv / medRxiv preprints by subject and 98 leading journals across fields (via OpenAlex).
+- *Sources*: arXiv, bioRxiv / medRxiv preprints by subject, leading journals and conferences (NeurIPS, ICML, ICLR,
+  CVPR, ACL, ICRA, IROS, CoRL, …) and any other journal or conference you search for (via OpenAlex), with venues
+  suggested for your research field. A venue paper uses its arXiv version when there is one (figure, full text,
+  AI), and arXiv papers accepted at a venue you follow join it.
 - *Full text* (读全文): the whole paper inside the app, set like the rest of it: sections with a table of contents,
-  formulas (KaTeX), figures and tables, citations and footnotes that open in place; tap a paragraph to translate it.
-  Built from arXiv's HTML version of the LaTeX source; papers without one open as PDF pages in the app.
+  formulas (KaTeX), figures and tables, citations and footnotes that open in place. A tap selects a sentence,
+  a long-press selects words; 译 translates the selection or a whole section. Built from arXiv's HTML version of
+  the LaTeX source; other papers open as PDF pages in the app, where a tap takes a whole paragraph (translate or
+  explain it), with contents from the PDF, a page number and pinch to zoom.
 - On-demand translation with DeepL (free key): a whole card, the close reading, or just the selected text.
 - Paper and night themes, font size, and three densities: 精简 (method only, larger figure), 标准, 详读 (text
   complete, every author).
 - On a computer each paper is a two-column spread that fills the screen; phones and tablets in portrait get cards.
 - The interface is in Simplified Chinese (papers stay in English); an English UI is on the roadmap.
+
+**AI explanations (optional, off by default)**
+- Uses an AI tool already on your computer — Codex, Claude Code, Antigravity, Gemini CLI, Ollama, LM Studio and
+  others — with your own account, and only when you tap. Settings show which tool and model are used; the answer
+  window can switch them.
+- Explain a sentence, a paragraph or a formula, then ask follow-up questions; or ask about the whole paper or one
+  section (问 AI, or 问 beside an entry of the contents) without selecting anything.
+- Answers cite the paper and are kept on your computer: explained parts are underlined and reopen with their
+  conversation; formulas and lists in answers are formatted.
+- Without an AI tool, or with AI switched off, nothing changes — the AI buttons are simply not shown.
 
 **Recommending**
 - First run: pick your field (16 presets — AI, robotics, mathematics, physics, statistics, biology, economics, …),
@@ -89,7 +104,10 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
 - Library of liked / saved / noted / hidden papers with margin notes.
 - Export to BibTeX, Markdown, CSV or JSON.
 - Daily sync of the arXiv categories you choose (all 155, listed with Chinese and English names, select / clear by
-  field), keeping a rolling window (90 days by default; liked, saved and noted papers are never pruned).
+  field), keeping a rolling window (90 days by default, journals and conferences at least a year; liked, saved
+  and noted papers are never pruned).
+- Bounded storage: figures, full texts and AI conversations unused for 30 days are removed (300 MB cap each);
+  Settings show the disk use and can clear caches.
 
 **Running**
 - Desktop app for Windows, Linux and macOS: no Python needed, its own window, tray icon, starts at login,
@@ -216,14 +234,17 @@ Optional free API keys make enrichment faster:
 
 - [ ] English interface (i18n)
 - [x] PDF first page for papers without a usable figure
+- [x] Optional AI explanations and questions with your own AI tools (Codex, Claude Code, Ollama, …)
 - [ ] Optional on-device or local-LLM one-line summaries
 - [x] Release-signed APK in GitHub Releases; iPhone/iPad as a Home Screen web app
 - [x] Windows desktop installer with QR pairing for phones
 - [x] macOS / Linux packages (CI builds)
 - [x] Step-by-step Tailscale set-up, in-app updates
-- [ ] Journal and conference papers (OpenAlex), OpenReview
+- [x] Journal and conference papers (OpenAlex)
+- [ ] OpenReview
 - [ ] Native iOS shell (needs a Mac and an Apple developer account — contributions welcome)
-- [ ] bioRxiv and other preprint servers; author / venue follow lists
+- [x] bioRxiv / medRxiv; following any journal or conference
+- [ ] More preprint servers; following authors
 
 Suggestions are welcome — open an issue, or pick an item and send a pull request.
 
