@@ -1,11 +1,27 @@
 package org.kunyu.paperscroll;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -13,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
+import com.getcapacitor.WebViewListener;
 
 import org.json.JSONObject;
 
@@ -30,6 +47,9 @@ import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends BridgeActivity {
 
+    /** The interface comes from the computer (not the bundled setup page), so a page load can take seconds. */
+    private boolean remote;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ServerConfigPlugin.class);
@@ -38,6 +58,129 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         lockTextZoom();
         fitKeyboard();
+        if (remote) addLoadingCover();
+    }
+
+    // ---------------------------------------------------------------- loading cover
+    // Until the computer's page arrives the WebView has nothing to draw, and over a Tailscale relay that takes
+    // seconds: a blank screen at every start, reload and retry. A native cover in the page's own start-up look
+    // stays on top from the start of each page load until the page says it is drawn (ServerConfig.ready(), from
+    // the first lines of index.html), or the load finished or failed.
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private View cover;
+    private TextView coverMsg, coverHelp, coverRetry;
+    private int coverSerial;
+
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private void addLoadingCover() {
+        if (bridge == null || bridge.getWebView() == null) return;
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int paper = night ? 0xFF15130F : 0xFFF3EEE4, ink = night ? 0xFFEFE8DA : 0xFF1C1A16;
+        int muted = night ? 0xFFCFC6B5 : 0xFF5B554B, faint = night ? 0xFF8E8677 : 0xFF857D70, red = 0xFFC23B22;
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(paper);
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        box.setClickable(true);   // the half-loaded page underneath gets no taps
+
+        TextView title = new TextView(this);
+        SpannableString t = new SpannableString("PaperScroll");
+        t.setSpan(new StyleSpan(Typeface.BOLD), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setSpan(new ForegroundColorSpan(red), 5, 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setSpan(new StyleSpan(Typeface.ITALIC), 5, 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setText(t);
+        title.setTypeface(Typeface.SERIF);
+        title.setTextColor(ink);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
+        box.addView(title);
+
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(red));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(140), dp(4));
+        blp.topMargin = dp(16);
+        box.addView(bar, blp);
+
+        coverMsg = new TextView(this);
+        coverMsg.setTextColor(muted);
+        coverMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        coverMsg.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = dp(16);
+        box.addView(coverMsg, mlp);
+
+        coverHelp = new TextView(this);
+        coverHelp.setTextColor(faint);
+        coverHelp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        coverHelp.setGravity(Gravity.CENTER);
+        coverHelp.setLineSpacing(0, 1.3f);
+        coverHelp.setMaxWidth(dp(320));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = dp(10);
+        box.addView(coverHelp, hlp);
+
+        coverRetry = new TextView(this);
+        coverRetry.setText("重试");
+        coverRetry.setTextColor(ink);
+        coverRetry.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        coverRetry.setTypeface(Typeface.DEFAULT_BOLD);
+        coverRetry.setPadding(dp(26), dp(11), dp(26), dp(11));
+        GradientDrawable border = new GradientDrawable();
+        border.setColor(Color.TRANSPARENT);
+        border.setStroke(dp(1), ink);
+        border.setCornerRadius(dp(3));
+        coverRetry.setBackground(border);
+        coverRetry.setOnClickListener(v -> recreate());   // probe the saved addresses again
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(18);
+        box.addView(coverRetry, rlp);
+
+        cover = box;
+        addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        showCover("正在连接电脑…");
+
+        bridge.addWebViewListener(new WebViewListener() {
+            @Override public void onPageStarted(WebView webView) { showCover("正在载入…"); }
+            @Override public void onPageLoaded(WebView webView) { hideCover(); }
+            @Override public void onReceivedError(WebView webView) { hideCover(); }   // the offline page follows
+        });
+    }
+
+    private void showCover(String text) {
+        if (cover == null) return;
+        final int serial = ++coverSerial;
+        coverMsg.setText(text);
+        coverHelp.setVisibility(View.GONE);
+        coverRetry.setVisibility(View.GONE);
+        cover.animate().cancel();
+        cover.setAlpha(1f);
+        cover.setVisibility(View.VISIBLE);
+        ui.postDelayed(() -> {
+            if (serial != coverSerial || cover.getVisibility() != View.VISIBLE) return;
+            coverHelp.setText("连接较慢（经 Tailscale 中转时常见），请稍候。");
+            coverHelp.setVisibility(View.VISIBLE);
+        }, 5000);
+        ui.postDelayed(() -> {
+            if (serial != coverSerial || cover.getVisibility() != View.VISIBLE) return;
+            coverMsg.setText("电脑还没有响应");
+            coverHelp.setText("请确认电脑上的 PaperScroll 在运行；不在同一个 Wi-Fi 时，手机上的 Tailscale 要显示已连接。");
+            coverRetry.setVisibility(View.VISIBLE);
+        }, 20000);
+    }
+
+    /** Also called from the page (ServerConfig.ready()) once its own start-up screen is drawn. */
+    void hideCover() {
+        ui.post(() -> {
+            if (cover == null || cover.getVisibility() != View.VISIBLE) return;
+            coverSerial++;
+            cover.animate().alpha(0f).setDuration(200).withEndAction(() -> cover.setVisibility(View.GONE)).start();
+        });
     }
 
     /**
@@ -103,6 +246,7 @@ public class MainActivity extends BridgeActivity {
             if (srv == null) { srv = new JSONObject(); json.put("server", srv); }
             srv.put("url", server);
             config = new CapConfig(getAssets(), json);
+            remote = true;
         } catch (Exception e) {
             config = null;   // fall back to the setup page
         }

@@ -22,6 +22,17 @@
   <h1>连不上电脑</h1>
   <p>论文库和界面都在你的电脑上，手机需要能访问到它。</p>
   <ol><li>电脑开着机，PaperScroll 在运行（右下角托盘有图标）</li><li>手机和电脑在同一个 Wi-Fi；不在时，手机上的 Tailscale 要显示已连接</li></ol>
-  <a class="btn" href="paperscroll://retry">重试</a>
+  <a class="btn" id="retry" href="paperscroll://retry">重试</a>
   <a class="btn ghost" href="paperscroll://reset">重新配对 / 换一台电脑</a>
-</main></body></html>
+</main>
+<script>
+  // a relayed Tailscale link often comes up a few seconds later (phone waking, VPN reconnecting): try again by itself
+  (function () {
+    var b = document.getElementById("retry"), n = 15;
+    var t = setInterval(function () {
+      if (--n <= 0) { clearInterval(t); location.href = "paperscroll://retry"; return; }
+      b.textContent = "重试（" + n + " 秒后自动）";
+    }, 1000);
+  })();
+</script>
+</body></html>

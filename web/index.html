@@ -60,6 +60,11 @@
       msg.textContent = "服务器无响应";
       el.querySelector(".bs-help").textContent = "请检查电脑端 PaperScroll 是否运行及网络连接。";
     }, 15000);
+    // the Android app covers the WebView natively until a page arrives; this screen is drawn now, so lift it
+    window.psNativeReady = function () {
+      try { var p = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.ServerConfig; if (p && p.ready) p.ready().catch(function () {}); } catch (e) { }
+    };
+    requestAnimationFrame(function () { requestAnimationFrame(window.psNativeReady); });
   })();
 </script>
 <link rel="stylesheet" href="style.css">

@@ -590,10 +590,41 @@
       if (st.web_version !== webVersion && !$(".update-bar")) {
         const bar = document.createElement("button");
         bar.className = "update-bar"; bar.textContent = "界面有更新 · 点此载入";
-        bar.onclick = () => location.reload();
+        bar.onclick = () => loadNewUI();
         $("#app").appendChild(bar);
       }
     } catch { /* offline: try next time */ }
+  }
+
+  // Reloading straight away left a blank screen while the new page crossed a slow (Tailscale relay) link. Keep
+  // this page up behind a start-up screen, fetch the new page and its versioned scripts and styles into the
+  // cache first, then reload: the reload itself only has to fetch the small page.
+  let loadingUI = false;
+  async function loadNewUI() {
+    if (loadingUI) return;
+    loadingUI = true;
+    leaveCurrent();
+    const el = document.createElement("div");
+    el.id = "boot-splash"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+    el.innerHTML = `<div class="bs-t">Paper<i>Scroll</i></div><div class="bs-bar"><i></i></div><div class="bs-msg">正在下载新界面…</div>`
+      + `<div class="bs-help">连接较慢（经 Tailscale 中转时常见），请稍候。</div><button type="button">取消</button>`;
+    document.body.appendChild(el);
+    const slow = setTimeout(() => el.classList.add("slow", "stuck"), 6000);
+    let cancelled = false;
+    el.querySelector("button").onclick = () => { cancelled = true; clearTimeout(slow); el.remove(); loadingUI = false; };
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+      const html = await (await fetch(location.pathname + "?_=" + Date.now(), { cache: "no-store", credentials: "include", signal: ctl.signal })).text();
+      const urls = [...new Set([...html.matchAll(/(?:src|href)="([^"]+\?v=[^"]+)"/g)].map((m) => new URL(m[1], location.href).href))];
+      await Promise.all(urls.map((u) => new Promise((ok) => {   // <link rel=prefetch> goes through the WebView's own cache
+        const l = document.createElement("link"); l.rel = "prefetch"; l.href = u;
+        l.onload = l.onerror = ok; document.head.appendChild(l);
+      })));
+      clearTimeout(t);
+    } catch { /* could not fetch ahead: reload anyway, the page's own start-up screen takes over */ }
+    if (cancelled) return;
+    el.querySelector(".bs-msg").textContent = "正在载入…";
+    location.reload();
   }
 
   // strong implicit signals for the recommender (figure, close reading, links, share), once per card and kind
@@ -1673,6 +1704,7 @@
     // the page is up: the start-up screen gives way to the feed's own loading card; the first batch is asked
     // for right away, together with the profile, instead of one after the other
     window.psSplashDone?.();
+    window.psNativeReady?.();   // in case the bridge was not up yet when the start-up screen was drawn
     feedEl.innerHTML = skeletonHTML(true); waitHints();
     state.prefetch = api("/api/feed", { method: "POST", body: { n: 6, pin: state.pin }, timeout: 40000 });
     state.prefetch.catch(() => {});   // handled where it is used

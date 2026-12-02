@@ -117,6 +117,13 @@ public class ServerConfigPlugin extends Plugin {
         return true;
     }
 
+    /** The page from the computer has drawn its own start-up screen: lift the native loading cover. */
+    @PluginMethod
+    public void ready(PluginCall call) {
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).hideCover();
+        call.resolve();
+    }
+
     /** Computers on this Wi-Fi that announce PaperScroll (mDNS service _paperscroll._tcp), found within ~3 s. */
     @PluginMethod
     public void discover(PluginCall call) {
