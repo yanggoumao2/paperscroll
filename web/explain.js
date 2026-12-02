@@ -16,6 +16,7 @@
   async function refresh() {
     try { st = await api("/api/ai/state", { timeout: 30000 }); } catch { st = null; }
     if (!ready()) hideBtn();
+    showAiOn();
     loadHistory();
     return st;
   }
@@ -130,7 +131,13 @@
     if (!pg) return null;
     const text = sel.toString().replace(/-\s*\n\s*(?=[a-z])/g, "").replace(/\s+/g, " ").trim();
     if (text.length < 2) return null;
-    return { kind: "sent", anchor: "pg" + pg.dataset.n, range: null, n: 1, text: text.slice(0, 6000), pdf: true };
+    const k = e.closest("span[data-pp]") ? +e.closest("span[data-pp]").dataset.pp : -1;   // its paragraph (reader.js paraLayout)
+    return { kind: "sent", anchor: "pg" + pg.dataset.n, range: k >= 0 ? [k, k] : null, n: 1, text: text.slice(0, 6000), pdf: true, pg, pk: k };
+  }
+  // a whole paragraph of a PDF page, as reader.js found it
+  function pdfPara(pg, k) {
+    const P = pg && pg._paras && pg._paras[k]; if (!P) return null;
+    return { kind: "sent", anchor: pg.id, range: [k, k], n: 1, text: P.text.replace(/\s+/g, " ").trim().slice(0, 6000), pdf: true, pg, pk: k };
   }
 
   // ---------------------------------------------------------------- highlight what will be explained
@@ -150,13 +157,18 @@
   btnPara.className = "sel-tr ex-btn ex-para hidden"; btnPara.textContent = "解释整段";
   const attach2 = () => $("#app")?.append(btnPara);
   if (document.readyState !== "loading") attach2(); else document.addEventListener("DOMContentLoaded", attach2);
-  function hideBtn() { btn.classList.add("hidden"); btnPara.classList.add("hidden"); }
+  const btnTr = document.createElement("button");   // 译这段, for a PDF paragraph taken by a tap
+  btnTr.className = "sel-tr ex-tr hidden"; btnTr.textContent = "译这段";
+  const attach3 = () => $("#app")?.append(btnTr);
+  if (document.readyState !== "loading") attach3(); else document.addEventListener("DOMContentLoaded", attach3);
+  function hideBtn() { btn.classList.add("hidden"); btnPara.classList.add("hidden"); btnTr.classList.add("hidden"); }
   function wholePara(p) {
     const M = model(p), S = sentences(M.text), n = M.ch.length;
     return { kind: "sent", p, anchor: anchorOf(p), range: [0, Math.max(0, S.length - 1)], n: S.length, text: plain(M, 0, n), dom: domRange(M, 0, n - 1) };
   }
   function placePara(u) {
-    if (!u || u.kind !== "sent" || !u.p || u.n >= sentences(model(u.p).text).length) { btnPara.classList.add("hidden"); return; }
+    const pdfMore = u && u.pdf && u.pk >= 0 && (() => { const P = pdfPara(u.pg, u.pk); return P && P.text.length > u.text.length + 8; })();
+    if (!u || u.kind !== "sent" || (!pdfMore && (!u.p || u.n >= sentences(model(u.p).text).length))) { btnPara.classList.add("hidden"); return; }
     btnPara.style.top = (btn.offsetTop + btn.offsetHeight + 8) + "px";
     btnPara.style.left = btn.style.left;
     btnPara.classList.remove("hidden");
@@ -177,11 +189,12 @@
   // translates just those); 解释 still covers the whole sentences, shown by the highlight. A tap selects one whole
   // sentence (tapSentence). Once the selection is gone, so are the highlight and the button.
   let selT = 0;
-  function clearSent() { if (unit && unit.kind === "sent") { hideBtn(); mark(null); unit = null; } }
+  function clearSent() { if (unit && unit.kind === "sent" && !unit.tap) { hideBtn(); mark(null); unit = null; } }
   document.addEventListener("selectionchange", () => {
     clearTimeout(selT);
     const s = document.getSelection();
     if (!s || s.isCollapsed) { clearSent(); return; }   // dismissed: nothing stays highlighted
+    clearPara();
     selT = setTimeout(() => {   // after app.js has placed 译 (350 ms)
       if (!ready() || !R.isOpen()) return;
       const sel = document.getSelection();
@@ -231,23 +244,155 @@
   btnPara.addEventListener("pointerdown", (e) => e.preventDefault());
   btnPara.addEventListener("click", () => {
     const u = unit; hideBtn();
-    if (!u || !u.p) return;
+    if (!u || (!u.p && !u.pdf)) return;
     document.getSelection()?.removeAllRanges();
     $(".sel-tr:not(.ex-btn)")?.classList.add("hidden");
+    if (u.pdf) { const w = pdfPara(u.pg, u.pk); if (w) show(w); return; }
     show(wholePara(u.p));
   });
   btn.addEventListener("pointerdown", (e) => e.preventDefault());   // keep the selection while tapping
   btn.addEventListener("click", () => {
-    const u = unit; hideBtn();
+    const u = unit; hideBtn(); clearPara();
     if (!u) return;
     document.getSelection()?.removeAllRanges();
     $(".sel-tr:not(.ex-btn)")?.classList.add("hidden");
     show(u);
   });
   document.addEventListener("pointerdown", (e) => {
-    if (e.target === btn || e.target === btnPara || btn.classList.contains("hidden")) return;
+    if (e.target === btn || e.target === btnPara || e.target === btnTr) return;
+    if (paraSel) { clearPara(); hideBtn(); if (unit && unit.tap) unit = null; }
+    if (btn.classList.contains("hidden")) return;
     if (unit && unit.kind === "eq" && !unit.el.contains(e.target)) { hideBtn(); mark(null); unit = null; }
   }, true);
+
+  // ---------------------------------------------------------------- which tool and model answer: switchable here
+  // Every usable tool with its models, as in 设置 → AI 工具. A choice here becomes the default there too, and
+  // applies from the next request on (重新生成 asks again with it).
+  let agentsP = null;
+  async function modelMenu(sel) {
+    if (!sel) return;
+    try {
+      if (!agentsP) agentsP = api("/api/agents", { timeout: 60000 });
+      const r = await agentsP;
+      const usable = (r.providers || []).filter((p) => p.usable);
+      if (!usable.length || !sel.isConnected) return;
+      const act = usable.find((p) => p.id === r.default) || usable[0];
+      sel.innerHTML = usable.map((p) => {
+        const ml = p.model_list || [];
+        const opts = ml.length ? ml.map((m) => `<option value="${esc(p.id)}|${esc(m.id)}" ${p.id === act.id && m.id === p.model ? "selected" : ""}>${esc(p.name.replace(/ CLI$/, ""))} · ${esc(m.name)}${m.cheapest ? "（最省额度）" : ""}</option>`).join("")
+          : `<option value="${esc(p.id)}|" ${p.id === act.id ? "selected" : ""}>${esc(p.name.replace(/ CLI$/, ""))} · 工具默认模型</option>`;
+        return `<optgroup label="${esc(p.name)}">${opts}</optgroup>`;
+      }).join("");
+    } catch { agentsP = null; }
+  }
+  document.addEventListener("change", async (e) => {
+    const sel = e.target.closest && e.target.closest(".rd-pop .ex-model"); if (!sel) return;
+    const [pid, model] = sel.value.split("|");
+    const label = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : pid;
+    sel.disabled = true;
+    try {
+      agentsP = api("/api/agents/settings", { method: "PUT", body: { provider: pid, models: model ? { [pid]: model } : {} }, timeout: 60000 });
+      await agentsP;
+      await refresh();
+      toast(`已改用 ${label}；点「重新生成」用它再解释，追问也用它`);
+    } catch (err) { agentsP = null; toast("没能切换：" + (err.message || err)); modelMenu(sel); }
+    finally { sel.disabled = false; }
+  });
+
+  // ---------------------------------------------------------------- PDF pages: a tap takes a whole paragraph
+  // Marks on a PDF page are drawn in a layer of their own over the page (positions as fractions of the page), as
+  // the page's text is invisible pdf.js spans. The layer goes when the page is dropped and is drawn again with it.
+  let paraSel = null;
+  const layer = (pg) => {
+    let ov = pg.querySelector(":scope > .pdf-ov");
+    if (!ov) { ov = document.createElement("div"); ov.className = "pdf-ov"; pg.appendChild(ov); }
+    return ov;
+  };
+  const box = (cls, r) => {
+    const m = document.createElement("div"); m.className = cls;
+    m.style.cssText = `left:${(r[0] * 100).toFixed(3)}%;top:${(r[1] * 100).toFixed(3)}%;width:${((r[2] - r[0]) * 100).toFixed(3)}%;height:${((r[3] - r[1]) * 100).toFixed(3)}%`;
+    return m;
+  };
+  function clearPara() {
+    if (!paraSel) return;
+    $$(".pdf-sel", paraSel.pg).forEach((x) => x.remove());
+    paraSel = null;
+  }
+  function tapPdf(pg, x, y) {
+    const k = R.pdfParaAt(pg, x, y);
+    clearPara(); hideBtn();
+    if (unit && unit.tap) unit = null;
+    if (k < 0) return false;
+    const pr = pg.getBoundingClientRect(), fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height, pad = 0.006;
+    if (ready()) {   // on a dotted (explained) part: its saved answer again
+      const hit = [...(pg._marks || [])].reverse().find((m) => m.rects.some((r) => fx >= r[0] - pad && fx <= r[2] + pad && fy >= r[1] - pad && fy <= r[3] + pad));
+      if (hit) { show({ ...hit.it.unit, pdf: true, pg, pk: hit.it.unit.range ? hit.it.unit.range[0] : -1 }); return true; }
+    }
+    const u = pdfPara(pg, k); if (!u) return false;
+    u.tap = true; unit = u; paraSel = u;
+    const P = pg._paras[k], ov = layer(pg);
+    for (const r of P.lines) ov.appendChild(box("pdf-sel", r));
+    // the buttons under the paragraph (or at the bottom of the screen when it runs on below)
+    const ys = P.lines.map((r) => r[3]), xs = P.lines.flatMap((r) => [r[0], r[2]]);
+    const rect = { left: pr.left + Math.min(...xs) * pr.width, right: pr.left + Math.max(...xs) * pr.width, bottom: pr.top + Math.max(...ys) * pr.height };
+    const app = $("#app").getBoundingClientRect();
+    const top = Math.max(8, Math.min(rect.bottom - app.top + 10, app.height - 120));
+    btnTr.style.top = btn.style.top = top + "px";
+    btnTr.style.left = Math.max(8, Math.min(rect.left - app.left + (rect.right - rect.left) / 2 - 110, app.width - 240)) + "px";
+    btnTr.classList.remove("hidden");
+    if (ready()) {
+      btn.textContent = `解释这段 · ${tool()}`;
+      btn.style.left = (parseFloat(btnTr.style.left) + btnTr.offsetWidth + 8) + "px";
+      btn.classList.remove("hidden");
+    }
+    return true;
+  }
+  btnTr.addEventListener("pointerdown", (e) => e.preventDefault());
+  btnTr.addEventListener("click", async () => {
+    const u = paraSel; hideBtn(); clearPara(); unit = null;
+    if (!u) return;
+    const head = u.text.length > 120 ? u.text.slice(0, 120) + "…" : u.text;
+    R.showPop(`<div class="pop-k">译文 · 第 ${esc(u.pg.dataset.n)} 页</div><div class="ex-src">${esc(head)}</div><div class="tr-out">翻译中…</div>`);
+    const out = $(".rd-pop .tr-out");
+    try {
+      const r = await api("/api/translate", { method: "POST", body: { texts: [u.text] }, timeout: 60000 });
+      if (out && out.isConnected) { out.textContent = r.texts[0]; out.setAttribute("lang", A.langAttr(r.lang)); }
+    } catch (e) { if (out && out.isConnected) R.hidePop(); A.trError(e); }
+  });
+
+  // explained parts of a PDF page: one dotted line under each line of text they cover
+  const compact = (t) => String(t || "").replace(/[\s\u00ad-]+/g, "");
+  function rectsOf(P, text) {
+    let parts = P.parts;
+    const want = compact(text);
+    if (want && want !== compact(P.text)) {   // a selection within the paragraph: just its own spans
+      let s = ""; const map = [];
+      P.parts.forEach((p, i) => { const c = compact(P.text.slice(p.a, p.b)); s += c; for (let j = 0; j < c.length; j++) map.push(i); });
+      const at = s.indexOf(want);
+      if (at >= 0) parts = P.parts.slice(map[at], map[at + want.length - 1] + 1);
+    }
+    const byLine = new Map();
+    for (const p of parts) {
+      const r = byLine.get(p.line);
+      byLine.set(p.line, r ? [Math.min(r[0], p.r[0]), Math.min(r[1], p.r[1]), Math.max(r[2], p.r[2]), Math.max(r[3], p.r[3])] : [...p.r]);
+    }
+    return [...byLine.values()];
+  }
+  function markPdf(pg) {
+    $$(".ex-mk", pg).forEach((x) => x.remove());
+    pg._marks = [];
+    if (!ready() || !pg._paras || !pg._paras.length) return;
+    for (const it of hist) {
+      const u = it.unit;
+      if (u.anchor !== pg.id || !Array.isArray(u.range)) continue;
+      const P = pg._paras[u.range[0]]; if (!P) continue;
+      const rects = rectsOf(P, u.text); if (!rects.length) continue;
+      const ov = layer(pg);
+      for (const r of rects) ov.appendChild(box("ex-mk", r));
+      pg._marks.push({ it, rects });
+    }
+  }
+  document.addEventListener("ps-pdfpage", (e) => markPdf(e.target));
 
   // ---------------------------------------------------------------- answers already made for this paper
   // Closing an answer loses nothing: explained sentences get a dotted underline (formulas a mark), and a tap on one
@@ -259,12 +404,14 @@
   function saved(anchor, s) {
     for (let i = hist.length - 1; i >= 0; i--) {
       const u = hist[i].unit;
+      if (u.kind === "paper") continue;
       if (u.anchor === anchor && (s == null || (u.range && u.range[0] <= s && s <= u.range[1]))) return hist[i];
     }
     return null;
   }
   function markDone() {
     $$("#reader .eq.ex-done").forEach((e) => e.classList.remove("ex-done"));
+    $$("#reader .pdf-page").forEach(markPdf);
     const rs = [];
     if (ready()) for (const it of hist) {
       const u = it.unit, el = byAnchor(u.anchor);
@@ -292,6 +439,10 @@
   }
   let rsT = 0;
   window.addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(markDone, 900); });   // justify.js re-lays lines
+  // justify.js rebuilt a paragraph (a font came in while scrolling, a section came near): the marks pointed into the
+  // old lines, so draw them again
+  let rlT = 0;
+  document.addEventListener("ps-relaid", () => { clearTimeout(rlT); rlT = setTimeout(markDone, 120); });
 
   // ---------------------------------------------------------------- asking the computer, and showing the answer
   async function ask(u, extra, alive, tick) {
@@ -314,6 +465,42 @@
     return String(s || "").split(/(\$[^$]+\$)/g).map((x) => /^\$[^$]+\$$/.test(x)
       ? `<span class="m" data-tex="${esc(x.slice(1, -1))}">${esc(x)}</span>` : esc(x).replace(/\n/g, "<br>")).join("");
   }
+  // the model's own text (explanations, answers): it writes Markdown and LaTeX however it likes — **bold**, lists,
+  // headings, `code`, $..$, \\(..\\), $$..$$, \\[..\\] — shown formatted instead of as raw marks. block: lists and
+  // headings as such; otherwise one run of text (a term in a list), line breaks kept.
+  function md(s, block) {
+    const math = [];
+    let t = String(s || "").replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g, (_, a, b, c, d) => {
+      math.push({ tex: (a ?? b ?? c ?? d).trim(), disp: a != null || b != null });
+      return `\u0001${math.length - 1}\u0002`;
+    });
+    const inl = (x) => x.replace(/\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/g, (_, a, b) => `<b>${a ?? b}</b>`)
+      .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, "$1<i>$2</i>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    t = esc(t).replace(/\r/g, "");
+    let html;
+    if (!block) html = inl(t).replace(/\n+/g, "<br>");
+    else {
+      const out = []; let list = null;
+      const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+      const item = (kind, x) => { if (list !== kind) { close(); out.push(`<${kind}>`); list = kind; } out.push(`<li>${inl(x)}</li>`); };
+      for (const raw of t.split("\n")) {
+        const line = raw.trim(); let m;
+        if ((m = line.match(/^[-*•·]\s+(.*)$/))) item("ul", m[1]);
+        else if ((m = line.match(/^\d{1,2}[.)、]\s*(.*)$/))) item("ol", m[1]);
+        else if ((m = line.match(/^#{1,6}\s+(.*)$/))) { close(); out.push(`<div class="ex-h">${inl(m[1])}</div>`); }
+        else if (!line) { close(); if (out.length && out[out.length - 1] !== '<div class="ex-gap"></div>') out.push('<div class="ex-gap"></div>'); }
+        else { close(); out.push(`<div>${inl(line)}</div>`); }
+      }
+      close();
+      while (out[out.length - 1] === '<div class="ex-gap"></div>') out.pop();
+      html = out.join("");
+    }
+    return html.replace(/\u0001(\d+)\u0002/g, (_, i) => {
+      const f = math[+i];
+      return `<span class="m${f.disp ? " md" : ""}" data-tex="${esc(f.tex)}">${esc(f.tex)}</span>`;
+    });
+  }
   // a place in the paper as the reader sees it: 公式 (3), §2.1.2, or 原文 — never an internal id like S2.SS1.p1
   function placeName(k) {
     if (/^pg\d+$/.test(k)) return `第 ${k.slice(2)} 页`;
@@ -330,6 +517,10 @@
   // the saved explanation of this unit, whose follow-up questions and answers are shown again with it
   const sameUnit = (a, b) => a.anchor === b.anchor && a.kind === b.kind && JSON.stringify(a.range || null) === JSON.stringify(b.range || null) && a.text === b.text;
   const histOf = (u) => hist.find((h) => h.unit && sameUnit(h.unit, u));
+  // follow-ups still being answered, per paper and unit: shown again (still waiting) when the window is reopened
+  // before the answer is in, and the answer then goes to whichever window shows the question now
+  const asking = new Map();
+  const askKey = (u) => JSON.stringify([R.paper()?.id, u.kind, u.anchor, u.range || null, u.text]);
   function qaItem(q) {
     const item = document.createElement("div");
     item.className = "ex-qi";
@@ -338,29 +529,28 @@
   }
   function qaFill(a, r) {
     a.classList.toggle("ex-wait", false);
-    a.innerHTML = `${rich(r.out.answer)} ${(r.out.where || []).map(goBtn).join("")}<div class="ex-meta">${meta(r)}</div>`;
+    a.innerHTML = `${md(r.out.answer, true)} ${(r.out.where || []).map(goBtn).join("")}<div class="ex-meta">${meta(r)}</div>`;
     $$(".m", a).forEach((m) => R.renderMath(m));
   }
 
   function show(u) {
     const src = u.kind === "eq" ? `<div class="ex-src eq-src"><span class="m" data-tex="${esc(u.text)}"></span> ${esc(u.tag || "")}</div>`
       : `<div class="ex-src">${rich(u.text)}${u.cut ? '<div class="muted">（已截取至段落末尾）</div>' : ""}</div>`;
-    R.showPop(`<div class="ex" data-k="${Date.now()}"><div class="pop-k">AI 解释</div>${src}
+    R.showPop(`<div class="ex" data-k="${Date.now()}"><div class="ex-head"><div class="pop-k">AI 解释</div><select class="ex-model" aria-label="换工具或模型"><option>${esc(tool())}${st && st.model ? " · " + esc(st.model) : ""}</option></select></div>${src}
       <div class="ex-out"><div class="ex-wait">${esc(tool())} 正在看…</div></div>
       <div class="ex-qa"></div>
       <form class="ex-ask hidden"><input name="q" maxlength="500" placeholder="追问" autocomplete="off"><button class="rd-btn">问</button></form></div>`);
     const box = $(".rd-pop .ex"); if (!box) return;
+    modelMenu($(".ex-model", box));
     $$(".m", box).forEach((m) => R.renderMath(m));
     const alive = () => box.isConnected;
     const out = $(".ex-out", box), form = $(".ex-ask", box), qa = $(".ex-qa", box);
-    for (const x of histOf(u)?.qa || []) {   // asked before: the conversation as it was
-      const item = qaItem(x.q); qa.appendChild(item); qaFill($(".ex-a", item), { ...x, ts: x.ts || 1 });
-    }
+    drawQA(u, qa);
     const fill = (res) => {
       const o = res.out || {};
-      out.innerHTML = `<div class="ex-plain">${rich(o.plain)}</div>
-        ${o.role ? `<div class="ex-sec"><b>在文中的作用</b>${rich(o.role)}</div>` : ""}
-        ${(o.terms || []).length ? `<div class="ex-sec"><b>术语与符号</b>${o.terms.map((t) => `<div class="ex-term"><span class="ex-t">${rich(t.term)}</span>${rich(t.meaning)} ${goBtn(t.where)}</div>`).join("")}</div>` : ""}
+      out.innerHTML = `<div class="ex-plain">${md(o.plain, true)}</div>
+        ${o.role ? `<div class="ex-sec"><b>在文中的作用</b>${md(o.role, true)}</div>` : ""}
+        ${(o.terms || []).length ? `<div class="ex-sec"><b>术语与符号</b>${o.terms.map((t) => `<div class="ex-term"><span class="ex-t">${md(t.term)}</span>${md(t.meaning)} ${goBtn(t.where)}</div>`).join("")}</div>` : ""}
         <div class="ex-meta">${meta(res)} · <button class="ex-link" data-regen>重新生成</button></div>`;
       $$(".m", out).forEach((m) => R.renderMath(m));
       form.classList.remove("hidden");
@@ -381,21 +571,99 @@
       e.preventDefault();
       const q = form.q.value.trim(); if (!q) return;
       form.q.value = "";
-      const item = qaItem(q);
-      qa.appendChild(item);
-      item.scrollIntoView({ block: "nearest" });
-      const a = $(".ex-a", item);
-      // waited for even after this window is closed: reopening the sentence then shows the answer
-      ask(u, { question: q }, () => true, (s) => { if (alive()) a.textContent = `${tool()} 正在回答… ${s} 秒`; })
-        .then((r) => {
-          if (!r) return;
-          const h = histOf(u);
-          if (h && !(h.qa || []).some((x) => x.q === q)) (h.qa = h.qa || []).push({ q, out: r.out, provider: r.provider, model: r.model, seconds: r.seconds, ts: r.ts });
-          if (alive()) qaFill(a, r);
-        })
-        .catch((e) => { if (alive()) { a.classList.remove("ex-wait"); a.innerHTML = `<span class="ex-err">${esc(e.message || e)}</span>`; } });
+      followUp(u, q, qa);
     });
     run(false);
+  }
+
+  // a unit's conversation: the questions asked before with their answers, then those still being answered
+  function drawQA(u, qa) {
+    qa.textContent = "";
+    for (const x of histOf(u)?.qa || []) {
+      const item = qaItem(x.q); qa.appendChild(item); qaFill($(".ex-a", item), { ...x, ts: x.ts || 1 });
+    }
+    for (const x of asking.get(askKey(u)) || []) {
+      const item = qaItem(x.q); qa.appendChild(item); x.a = $(".ex-a", item);
+      if (x.s) x.a.textContent = `${tool()} 正在回答… ${x.s} 秒`;
+    }
+  }
+  // ask about u; waited for even after the window is closed (x.a is the answer box of the window showing it now)
+  function followUp(u, q, qa) {
+    const key = askKey(u), item = qaItem(q);
+    qa.appendChild(item);
+    item.scrollIntoView({ block: "nearest" });
+    const x = { q, a: $(".ex-a", item), s: 0 };
+    if (!asking.has(key)) asking.set(key, []);
+    asking.get(key).push(x);
+    const done = () => { const l = asking.get(key) || []; l.splice(l.indexOf(x) >>> 0, 1); if (!l.length) asking.delete(key); };
+    ask(u, { question: q }, () => true, (s) => { x.s = s; if (x.a.isConnected) x.a.textContent = `${tool()} 正在回答… ${s} 秒`; })
+      .then((r) => {
+        done();
+        if (!r) return;
+        let h = histOf(u);
+        if (!h && u.kind === "paper") { h = { unit: { kind: "paper", anchor: u.anchor, range: null, text: u.text }, out: null, qa: [] }; hist.push(h); }
+        if (h && !(h.qa || []).some((y) => y.q === q)) (h.qa = h.qa || []).push({ q, out: r.out, provider: r.provider, model: r.model, seconds: r.seconds, ts: r.ts });
+        if (x.a.isConnected) qaFill(x.a, r);
+      })
+      .catch((e) => {
+        done();
+        if (x.a.isConnected) { x.a.classList.remove("ex-wait"); x.a.innerHTML = `<span class="ex-err">${esc(e.message || e)}</span>`; }
+        else toast("提问失败：" + (e.message || e));
+      });
+  }
+
+  // ---------------------------------------------------------------- 问 AI: questions about the paper, no selection needed
+  // The whole paper, or a part chosen from its contents (a section; in a PDF the page it starts on). Each part
+  // keeps its own conversation, saved on the computer like the explanations.
+  const chatBtn = document.createElement("button");
+  chatBtn.className = "rd-ask hidden"; chatBtn.textContent = "问 AI";
+  const attachChat = () => { const t = $("#reader .rd-tocbtn"); if (t) t.before(chatBtn); };
+  if (document.readyState !== "loading") attachChat(); else document.addEventListener("DOMContentLoaded", attachChat);
+  chatBtn.addEventListener("click", () => openChat("all", "全文"));
+  function showAiOn() {
+    const on = ready();
+    chatBtn.classList.toggle("hidden", !on);
+    $("#reader")?.classList.toggle("ai-on", on);
+  }
+  const chatUnit = (key, title) => ({ kind: "paper", anchor: key || "all", range: null, text: key && key !== "all" ? title || key : "全文" });
+  async function openChat(key, title) {
+    if (!ready()) { toast("先在 设置 → AI 工具 里开启"); return; }
+    let u = chatUnit(key, title);
+    R.showPop(`<div class="ex ex-chat"><div class="ex-head"><div class="pop-k">问 AI</div><select class="ex-model" aria-label="换工具或模型"><option>${esc(tool())}${st && st.model ? " · " + esc(st.model) : ""}</option></select></div>
+      <label class="ex-scope"><span>范围</span><select class="ex-sc"><option value="all">全文</option></select></label>
+      <div class="ex-empty"></div><div class="ex-qa"></div>
+      <form class="ex-ask"><input name="q" maxlength="500" placeholder="问这篇论文…" autocomplete="off"><button class="rd-btn">问</button></form></div>`);
+    const box = $(".rd-pop .ex-chat"); if (!box) return;
+    modelMenu($(".ex-model", box));
+    const sc = $(".ex-sc", box), qa = $(".ex-qa", box), form = $(".ex-ask", box), empty = $(".ex-empty", box);
+    const draw = () => {
+      drawQA(u, qa);
+      empty.textContent = qa.children.length ? "" : u.anchor === "all"
+        ? "就整篇论文提问，例如：主要贡献是什么？和某方法有什么区别？实验设置是什么？" : `就「${u.text}」这部分提问；需要时 AI 也会查论文的其他部分。`;
+      form.q.placeholder = u.anchor === "all" ? "问这篇论文…" : `问「${u.text.slice(0, 18)}」…`;
+    };
+    draw();
+    // the parts: the contents (the PDF's are worked out now if not yet), else the PDF's pages
+    let toc = [];
+    try { toc = await R.ensureToc(); } catch { /* none */ }
+    if (!box.isConnected) return;
+    const opts = toc.map((t) => ({ key: t.page ? "pg" + t.page : t.id, title: t.title, lv: t.page ? t.level : Math.max(1, t.level - 1) }));
+    if (!opts.length && R.mode() === "pdf") for (let i = 1; i <= R.pageCount(); i++) opts.push({ key: "pg" + i, title: `第 ${i} 页`, lv: 1 });
+    sc.innerHTML = `<option value="all|全文">全文</option>` + opts.map((o) =>
+      `<option value="${esc(o.key)}|${esc(o.title)}">${"　".repeat(Math.max(0, o.lv - 1))}${esc(o.title.slice(0, 60))}</option>`).join("");
+    const cur = [...sc.options].find((o) => o.value === `${u.anchor}|${u.text}`) || [...sc.options].find((o) => o.value.split("|")[0] === u.anchor);
+    if (cur) cur.selected = true;
+    sc.addEventListener("change", () => {
+      const v = sc.value, i = v.indexOf("|");
+      u = chatUnit(v.slice(0, i), v.slice(i + 1));
+      draw();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = form.q.value.trim(); if (!q) return;
+      form.q.value = ""; empty.textContent = "";
+      followUp(u, q, qa);
+    });
   }
 
   function cleared() {
@@ -403,6 +671,6 @@
     if (answered && closedTips < 2) { closedTips++; toast("点带虚线的句子可再次查看"); }
     answered = false;
   }
-  window.psExplain = { refresh, formula, tapSentence, cleared, on: ready, _sentences: sentences };
+  window.psExplain = { refresh, formula, tapSentence, tapPdf, openChat, cleared, on: ready, _sentences: sentences };
   refresh();
 })();

@@ -1282,14 +1282,21 @@
     const usable = ps.filter((p) => p.usable);
     aiOn = !!r.enabled;
     $$("#s-ai-on button").forEach((b) => { b.classList.toggle("on", b.dataset.v === (aiOn ? "1" : "0")); b.disabled = !usable.length && b.dataset.v === "1"; });
+    // the one tool that actually runs: the default if usable, else the first usable (agents.pick)
+    const active = usable.find((p) => p.id === r.default) || usable[0];
+    const activeModel = active && ((active.model_list || []).find((m) => m.id === active.model) || {}).name;
+    const using = active ? `${esc(active.name)} · ${esc(activeModel || active.model || "工具默认模型")}` : "";
     $("#s-ai-why").innerHTML = !usable.length ? "<span>没有可用的 AI 工具，不能开启</span>"
-      : aiOn ? "<b>已开启</b> · 只在你点「解释」时调用" : "<span>已关闭：不会调用任何模型</span>";
+      : aiOn ? `<b>已开启</b> · 当前使用 <b>${using}</b><br><span>只在你点「解释」时调用；换工具在下面「默认使用」，换模型在该工具的「模型」，AI 解释窗口顶部也能换</span>`
+      : `<span>已关闭：不会调用任何模型</span><br><span>开启后将使用 ${using}</span>`;
     $("#s-agents").innerHTML = (shown.length ? shown.map((p) => {
       const ml = p.model_list || [];
       const sel = ml.length ? `<div class="row"><span>模型</span><select class="agent-model">${ml.map((m) =>
         `<option value="${esc(m.id)}" ${m.id === p.model ? "selected" : ""}>${esc(m.name)}${m.cheapest ? "（最省额度）" : ""}</option>`).join("")}</select></div>` : "";
-      return `<div class="agent" data-id="${esc(p.id)}">
-        <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.vendor)}${p.version ? " · " + esc(p.version) : ""}</span> ${agentState(p)}</div>
+      const isOn = active && p.id === active.id;
+      return `<div class="agent${isOn ? " on" : ""}" data-id="${esc(p.id)}">
+        <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.vendor)}${p.version ? " · " + esc(p.version) : ""}</span> ${agentState(p)}
+          ${isOn ? '<span class="agent-on">正在使用</span>' : p.usable ? '<span class="muted">· 未使用（在「默认使用」里选它）</span>' : ""}</div>
         ${sel}
         ${p.usable && p.usage ? `<div class="agent-usage">${usageText(p.usage)}</div>` : p.usable && (p.id === "codex" || p.id === "claude") ? '<div class="muted">额度：用过一次后显示</div>' : ""}
         ${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}

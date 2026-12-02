@@ -45,6 +45,7 @@
     $(".rd-title", R).textContent = c.title;
     tocEl.classList.add("hidden"); hidePop();
     docEl.className = "rd-doc"; docEl.innerHTML = `<div class="rd-wait">正在取全文…</div>`;
+    pageNo.classList.add("hidden");
     scroller.scrollTop = 0;
     if (mode === "pdf") return openPdf(c);
     let d;
@@ -77,6 +78,7 @@
     io && io.disconnect(); io = null;
     if (pdfState) { try { pdfState.doc.destroy(); } catch { /* already gone */ } pdfState = null; }
     docEl.innerHTML = ""; cur = null; doc = null;
+    pageNo.classList.add("hidden");
   }
   const isOpen = () => !R.classList.contains("hidden");
 
@@ -113,6 +115,7 @@
     for (const s of chunks(body)) io.observe(s);
     const pos = ls.get("rd." + c.id, null);
     if (pos && pos.m === "html") requestAnimationFrame(() => { restoreTo(pos); });
+    requestAnimationFrame(pageNoSoon);
   }
   // blocks prepared on their own: every child of the body or of a section that is not itself a section
   // (paragraphs, formulas, figures, headings), in document order
@@ -128,7 +131,7 @@
     if (el._k || !window.katex) return;
     el._k = true;
     const tex = el.dataset.tex; if (!tex) return;
-    const disp = el.classList.contains("eq"), tag = disp ? $(".eqn", el) : null;
+    const disp = el.classList.contains("eq") || el.classList.contains("md"), tag = disp ? $(".eqn", el) : null;
     const box = document.createElement("span");
     try {
       window.katex.render(tex, box, { displayMode: disp, throwOnError: true, strict: false, trust: false, macros: { ...MACROS }, output: "html" });
@@ -155,16 +158,123 @@
 
   // ---------------------------------------------------------------- table of contents, progress
   function buildToc(toc) {
+    // each entry with 问: a question to AI about that part (explain.js openChat)
     $(".rd-toclist", tocEl).innerHTML = toc.length
-      ? toc.map((t) => `<a href="#${esc(t.id)}" class="t${t.level}">${esc(t.title)}</a>`).join("")
+      ? toc.map((t) => `<div class="toc-row"><a href="#${esc(t.id)}" class="t${t.page ? Math.min(t.level + 1, 3) : t.level}"${t.page ? ` data-page="${t.page}" data-y="${t.y || 0}"` : ""}>${esc(t.title)}${t.page ? `<span class="toc-pg">${t.page}</span>` : ""}</a>`
+        + `<button class="toc-ask" data-key="${esc(t.page ? "pg" + t.page : t.id)}" data-title="${esc(t.title)}" aria-label="就这部分问 AI">问</button></div>`).join("")
       : `<p class="muted">这篇没有章节目录</p>`;
   }
-  $(".rd-tocbtn", R).addEventListener("click", () => tocEl.classList.toggle("hidden"));
+  // the contents: the HTML version's, or the PDF's worked out the first time they are asked for
+  function ensureToc() {
+    if (mode === "pdf") {
+      const st = pdfState; if (!st) return Promise.resolve([]);
+      if (!st.toc) {
+        $(".rd-toclist", tocEl).innerHTML = `<p class="muted">正在整理目录…</p>`;
+        st.toc = pdfToc(st).then((t) => { if (pdfState === st) buildToc(t); return t; }, () => { if (pdfState === st) buildToc([]); return []; });
+      }
+      return st.toc;
+    }
+    return Promise.resolve((doc && doc.toc) || []);
+  }
+  $(".rd-tocbtn", R).addEventListener("click", () => { tocEl.classList.toggle("hidden"); ensureToc(); });
   tocEl.addEventListener("click", (e) => {
+    const ask = e.target.closest(".toc-ask");
+    if (ask) { tocEl.classList.add("hidden"); window.psExplain?.openChat(ask.dataset.key, ask.dataset.title); return; }
     const a = e.target.closest("a"); if (!a) { if (e.target === tocEl) tocEl.classList.add("hidden"); return; }
     e.preventDefault(); tocEl.classList.add("hidden");
+    if (a.dataset.page) return jumpPdf(+a.dataset.page, +a.dataset.y || 0);
     jump(a.getAttribute("href").slice(1));
   });
+  // a place in the PDF: page n, y as a fraction of the page from its top
+  function jumpPdf(n, y) {
+    const d = pdfState && pdfState.pages[n - 1]; if (!d) return;
+    const r = d.getBoundingClientRect();
+    scroller.scrollTo({ top: r.top - scroller.getBoundingClientRect().top + scroller.scrollTop + Math.max(0, y * r.height - 12) });
+  }
+  // The PDF's own bookmarks when it has them (LaTeX with hyperref, most publishers); otherwise its headings, found
+  // in the text: a short line that starts with a section number (1, 2.3, IV., B.) or is Abstract / References / …,
+  // set no smaller than the body text.
+  async function pdfToc(st) {
+    const out = [], pdf = st.doc;
+    const yOf = async (pi, y) => {
+      if (y == null) return 0;
+      try { const v = (await pdf.getPage(pi)).view; return Math.min(1, Math.max(0, (v[3] - y) / (v[3] - v[1]))); } catch { return 0; }
+    };
+    try {
+      const walk = async (nodes, lv) => {
+        for (const n of nodes || []) {
+          if (out.length >= 300) return;
+          try {
+            let dest = n.dest;
+            if (typeof dest === "string") dest = await pdf.getDestination(dest);
+            if (Array.isArray(dest) && dest[0] != null) {
+              const pi = (typeof dest[0] === "object" ? await pdf.getPageIndex(dest[0]) : dest[0]) + 1;
+              const y = dest[1] && dest[1].name === "XYZ" ? dest[3] : dest[1] && /^FitH/.test(dest[1].name) ? dest[2] : null;
+              out.push({ id: "pg" + pi, title: String(n.title || "").trim(), level: lv, page: pi, y: await yOf(pi, y) });
+            }
+          } catch { /* a broken bookmark */ }
+          await walk(n.items, lv + 1);
+        }
+      };
+      await walk(await pdf.getOutline(), 1);
+    } catch { /* no outline */ }
+    if (out.filter((t) => t.title).length >= 2) return out.filter((t) => t.title);
+    const found = [], seen = new Set(), N = Math.min(pdf.numPages, 60);
+    const named = /^(abstract|references|bibliography|acknowledge?ments?|appendix|appendices|conclusions?|related work|introduction|supplementary material)\b/i;
+    const numbered = /^(?:(\d{1,2}(?:\.\d{1,2}){0,2})\.?|([IVX]{1,6})\.|([A-H])[.)])\s+([A-Z][^]{2,90})$/;
+    for (let pi = 1; pi <= N; pi++) {
+      if (pdfState !== st) return [];
+      let tc, view;
+      try { const page = await pdf.getPage(pi); view = page.view; tc = await page.getTextContent(); } catch { continue; }
+      const lines = [];
+      let L = null;
+      for (const it of tc.items) {
+        if (typeof it.str !== "string") continue;
+        const size = Math.hypot(it.transform[2], it.transform[3]) || it.height || 0, y = it.transform[5];
+        if (!L || Math.abs(y - L.y) > 0.5 * Math.max(size, L.size)) { L = { t: "", y, size, n: 0 }; lines.push(L); }
+        L.t += it.str; L.n += it.str.length; L.size = Math.max(L.size, size);
+        if (it.hasEOL) L = null;
+      }
+      const sizes = lines.filter((l) => l.n > 30).map((l) => l.size).sort((a, b) => a - b);
+      const body = sizes[sizes.length >> 1] || 0;
+      for (const l of lines) {
+        const t = l.t.replace(/\s+/g, " ").trim();
+        if (t.length < 3 || t.length > 90 || (body && l.size < body * 0.97)) continue;
+        let lv = 0, key = "";
+        const m = t.match(numbered);
+        if (m && !/[.:;,]$/.test(t) && (m[4].match(/[A-Za-z]/g) || []).length >= 3 && m[4].split(" ").length <= 12) {
+          key = m[1] || m[2] || m[3]; lv = m[1] ? m[1].split(".").length : m[2] ? 1 : 2;
+          if (m[1] && +m[1].split(".")[0] > 30) continue;
+        } else if (named.test(t) && !/[.:;,]$/.test(t) && t.split(" ").length <= 4 && (l.size > body * 1.02 || /^[A-Z\s]+$/.test(t) || t.length < 25)) {
+          key = t.toLowerCase(); lv = 1;
+        } else continue;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push({ id: "pg" + pi, title: t, level: lv, page: pi, y: Math.min(1, Math.max(0, (view[3] - l.y - l.size) / (view[3] - view[1]))) });
+        if (found.length >= 200) break;
+      }
+    }
+    return found;
+  }
+
+  // the page number, bottom right: PDF pages; the HTML version has no pages, so screens
+  const pageNo = document.createElement("div");
+  pageNo.className = "rd-pageno hidden";
+  R.appendChild(pageNo);
+  let pnRaf = 0;
+  function showPageNo() {
+    pnRaf = 0;
+    if (!cur || mode === "external") { pageNo.classList.add("hidden"); return; }
+    let t = "";
+    if (mode === "pdf") { if (pdfState) t = `${currentPage()} / ${pdfState.pages.length} 页`; }
+    else if ($(".rd-body", docEl)) {
+      const h = scroller.clientHeight || 1, n = Math.max(1, Math.ceil(scroller.scrollHeight / h));
+      t = `第 ${Math.min(n, Math.floor((scroller.scrollTop + h * 0.5) / h) + 1)} / ${n} 屏`;
+    }
+    pageNo.textContent = t;
+    pageNo.classList.toggle("hidden", !t);
+  }
+  const pageNoSoon = () => { if (!pnRaf) pnRaf = requestAnimationFrame(showPageNo); };
   function jump(id) {
     const t = docEl.querySelector(`[id="${CSS.escape(id)}"]`); if (!t) return;
     prepareUpTo(t);
@@ -182,6 +292,7 @@
     const max = scroller.scrollHeight - scroller.clientHeight;
     bar.style.width = (max > 0 ? (100 * scroller.scrollTop) / max : 0).toFixed(1) + "%";
     clearTimeout(saveT); saveT = setTimeout(saveProgress, 600);
+    pageNoSoon();
   }, { passive: true });
   function saveProgress() {
     if (!cur) return;
@@ -235,6 +346,7 @@
     const eq = t.closest(".rd-body .eq"); if (eq && window.psExplain && window.psExplain.formula(eq)) return;   // AI 解释 this formula
     const ptr = t.closest(".p-tr"); if (ptr) return ptr.classList.add("hidden");   // a paragraph's translation folds away; tapping text never translates
     const p = t.closest("p.tp"); if (p && window.psExplain) window.psExplain.tapSentence(p, e.clientX, e.clientY);   // a tap selects that sentence
+    const pg = t.closest(".pdf-page"); if (pg && window.psExplain) window.psExplain.tapPdf(pg, e.clientX, e.clientY);   // a tap takes that paragraph
   });
   function showRef(a) {
     const id = decodeURIComponent(a.getAttribute("href").slice(1));
@@ -335,8 +447,9 @@
     try { pdf = await pdfjs.getDocument({ url: abs(`/api/ft/pdf/${c.id}`), withCredentials: true }).promise; }
     catch (e) { if (cur === c) docEl.innerHTML = `<div class="rd-wait">取 PDF 失败<br><button class="rd-btn" data-retry-pdf>再试一次</button></div>`; return; }
     if (cur !== c) { pdf.destroy(); return; }
-    pdfState = { doc: pdf, pdfjs, zoom: 1, pages: [] };
-    docEl.innerHTML = `<div class="rd-hint pdf-hint">PDF 版 · 双指缩放 · 长按选中文字可翻译${window.psExplain?.on() ? "或 AI 解释" : ""}</div><div class="pdf-pages"></div>`;
+    pdfState = { doc: pdf, pdfjs, zoom: 1, pages: [], toc: null };
+    $(".rd-toclist", tocEl).innerHTML = "";
+    docEl.innerHTML = `<div class="rd-hint pdf-hint">PDF 版 · 双指缩放 · 点按选中整段可翻译${window.psExplain?.on() ? "或 AI 解释" : ""} · 长按选词</div><div class="pdf-pages"></div>`;
     const wrap = $(".pdf-pages", docEl);
     const first = await pdf.getPage(1);
     const vp1 = first.getViewport({ scale: 1 });
@@ -355,6 +468,7 @@
     pdfState.pages.forEach((d) => io.observe(d));
     const pos = ls.get("rd." + c.id, null);
     if (pos && pos.m === "pdf" && pos.page > 1) requestAnimationFrame(() => pdfState.pages[pos.page - 1]?.scrollIntoView());
+    requestAnimationFrame(pageNoSoon);
   }
   async function drawPage(d) {
     const st = pdfState; if (!st) return;
@@ -374,7 +488,105 @@
     d.style.setProperty("--scale-factor", scale);
     d.replaceChildren(canvas, tl);
     try { await new st.pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render(); }
-    catch { /* text layer is optional */ }
+    catch { return; /* text layer is optional */ }
+    if (pdfState !== st || d._z !== z) return;
+    try { paraLayout(d, tl); } catch { d._paras = []; }
+    d.dispatchEvent(new Event("ps-pdfpage", { bubbles: true }));   // explain.js draws its marks on this page again
+  }
+  // A PDF page's text as paragraphs, so a tap can take a whole paragraph (译 / AI 解释) as in the HTML version.
+  // pdf.js gives a span per run of text. Spans become lines (each column on its own on two-column pages), lines
+  // become paragraphs where the gap, the font size or the left edge changes, or a line stops short. Positions are
+  // fractions of the page, so they hold at any zoom. d._paras[k] = { text, parts: [{ s, a, b, line, r }], lines };
+  // each span gets data-pp = k. The numbering is the same every time the page is drawn: AI 解释 keeps it (range).
+  function paraLayout(d, tl) {
+    const pr = d.getBoundingClientRect(), W = pr.width, H = pr.height;
+    d._paras = [];
+    if (!W || !H) return;
+    const sp = [];
+    for (const s of tl.querySelectorAll("span:not(.markedContent)")) {
+      const t = s.textContent; if (!t || !t.trim() || /rotate/.test(s.style.transform || "")) continue;
+      const r = s.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      sp.push({ s, t, x0: (r.left - pr.left) / W, x1: (r.right - pr.left) / W, y0: (r.top - pr.top) / H, y1: (r.bottom - pr.top) / H });
+    }
+    if (!sp.length) return;
+    const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] || 0; };
+    const hm = med(sp.map((x) => x.y1 - x.y0)) || 0.01;
+    sp.forEach((x) => { if (x.y1 - x.y0 > 3 * hm) x.skip = true; });   // tall runs: vertical margin text, big symbols
+    const live = sp.filter((x) => !x.skip);
+    // lines across the whole page first: on a two-column page almost none of them runs across the middle
+    const group = (list) => {
+      const out = [];
+      for (const x of [...list].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1))) {
+        const yc = (x.y0 + x.y1) / 2, L = out[out.length - 1];
+        if (L && Math.abs(yc - L.yc) < 0.45 * Math.max(hm, L.h)) { L.items.push(x); L.y0 = Math.min(L.y0, x.y0); L.y1 = Math.max(L.y1, x.y1); }
+        else out.push({ items: [x], yc, y0: x.y0, y1: x.y1, h: x.y1 - x.y0 });
+      }
+      for (const L of out) { L.items.sort((a, b) => a.x0 - b.x0); L.x0 = L.items[0].x0; L.x1 = Math.max(...L.items.map((i) => i.x1)); L.h = L.y1 - L.y0; }
+      return out;
+    };
+    const all = group(live);
+    const cross = all.filter((L) => L.items.some((i) => i.x0 < 0.49 && i.x1 > 0.51)).length;
+    const right = all.filter((L) => L.items.some((i) => i.x0 > 0.5)).length;
+    const two = all.length > 6 && cross < 0.3 * all.length && right > 0.25 * all.length;
+    const col = (x) => (!two ? 0 : x.x1 <= 0.53 ? 1 : x.x0 >= 0.47 ? 2 : 0);
+    const cols = two ? [0, 1, 2].map((c) => group(live.filter((x) => col(x) === c))) : [all];
+    let lines;
+    if (two) {   // full-width text above the columns, the left column, the right column, full-width text below
+      const top = Math.min(...[...cols[1], ...cols[2]].map((L) => L.y0), 1);
+      const above = cols[0].filter((L) => L.y0 < top), below = cols[0].filter((L) => L.y0 >= top);
+      lines = [above, cols[1], cols[2], below].flatMap((g, gi) => g.map((L) => ({ ...L, g: gi })));
+    } else lines = all.map((L) => ({ ...L, g: 0 }));
+    const edge = {};
+    for (const g of new Set(lines.map((L) => L.g))) {
+      const ls = lines.filter((L) => L.g === g);
+      edge[g] = [med(ls.map((L) => L.x0)), med(ls.map((L) => L.x1))];
+    }
+    const text = (L) => {
+      let t = "";
+      L.items.forEach((i, k) => {
+        const p = L.items[k - 1];
+        if (p && i.x0 - p.x1 > 0.12 * L.h && !/\s$/.test(t) && !/^\s/.test(i.t)) t += " ";
+        i.a = t.length; t += i.t; i.b = t.length;
+      });
+      return t;
+    };
+    let P = null, prev = null;
+    const BULLET = /^\s*([•·▪◦‣∙–—-]|\(?\d{1,2}[.)]|\([a-z]{1,3}\)|[a-z][.)])\s/;
+    lines.forEach((L) => {
+      const [x0, x1] = edge[L.g], t = text(L);
+      // a small run on a line of its own inside a paragraph (a sub- or superscript, a footnote mark) belongs to it
+      const small = prev && P && prev.g === L.g && L.h < 0.75 * hm && t.trim().length < 16 && L.y0 - prev.y1 < 0.6 * hm;
+      const same = prev && Math.abs(L.x0 - prev.x0) < 0.35 * L.h;   // starts where the line before did
+      const brk = !small && (!prev || prev.g !== L.g || L.y0 - prev.y1 > 0.75 * Math.max(L.h, prev.h)
+        || Math.abs(L.h - prev.h) > 0.25 * Math.max(L.h, prev.h)
+        || BULLET.test(t)                                        // a list item
+        || (L.x0 - x0 > 0.6 * L.h && !same && !(BULLET.test(prev.t) && L.x0 > prev.x0))   // indented: a new paragraph, a centred formula; not a list item's second line
+        || x1 - prev.x1 > 3 * prev.h                            // the line before stopped short
+        || L.y0 < prev.y0);
+      if (!small) { prev = L; L.t = t; }
+      if (brk) { P = { text: "", parts: [], lines: [] }; d._paras.push(P); }
+      const k = d._paras.length - 1;
+      let off = P.text.length;
+      if (P.text) {
+        if (/[A-Za-z]-$/.test(P.text) && /^[a-z]/.test(t)) { P.text = P.text.slice(0, -1); off--; P.parts[P.parts.length - 1].b--; }   // hyphenated at the line end
+        else { P.text += " "; off++; }
+      }
+      P.text += t;
+      L.items.forEach((i) => { i.s.dataset.pp = k; P.parts.push({ s: i.s, a: off + i.a, b: off + i.b, line: P.lines.length, r: [i.x0, i.y0, i.x1, i.y1] }); });
+      P.lines.push([L.x0, L.y0, L.x1, L.y1]);
+    });
+  }
+  // the paragraph under a point of a page (client coordinates), or -1
+  function pdfParaAt(d, cx, cy) {
+    const r = d.getBoundingClientRect(); if (!r.width || !d._paras) return -1;
+    const x = (cx - r.left) / r.width, y = (cy - r.top) / r.height;
+    let best = -1, bd = 0.012;   // within about a line of text
+    d._paras.forEach((P, k) => P.lines.forEach(([x0, y0, x1, y1]) => {
+      const dx = Math.max(x0 - x, 0, x - x1) * (r.width / r.height), dy = Math.max(y0 - y, 0, y - y1);
+      const dd = Math.hypot(dx, dy);
+      if (dd < bd) { bd = dd; best = k; }
+    }));
+    return best;
   }
   function currentPage() {
     if (!pdfState) return 1;
@@ -456,12 +668,13 @@
     $(".rd-mode", R).textContent = mode === "pdf" ? "网页版" : "PDF";
     $(".rd-mode", R).classList.toggle("hidden", mode === "external" || (mode === "pdf" && !!(cur && cur._noHtml)) || (mode === "html" && !canPdf));
     $(".rd-zoom", R).classList.toggle("hidden", mode !== "pdf");
-    $(".rd-tocbtn", R).classList.toggle("hidden", mode !== "html");
+    $(".rd-tocbtn", R).classList.toggle("hidden", mode !== "html" && mode !== "pdf");
   };
   new MutationObserver(updateBar).observe(docEl, { attributes: true, attributeFilter: ["class", "data-m"] });
 
   window.psReader = {
-    open, close, isOpen, showPop, renderMath, paper: () => cur,
+    open, close, isOpen, showPop, renderMath, paper: () => cur, pdfParaAt, hidePop, ensureToc,
+    mode: () => mode, pageCount: () => (pdfState ? pdfState.pages.length : 0),
     back() {   // Android back: close the card, then the table of contents, then the reader
       if (!pop.classList.contains("hidden")) { hidePop(); return true; }
       if (!tocEl.classList.contains("hidden")) { tocEl.classList.add("hidden"); return true; }

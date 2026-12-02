@@ -165,6 +165,16 @@ def context(text: str, key: str) -> str:
     return (f"小节：{head[3:].split('  {#')[0]}\n" if head else "") + "\n".join(x[:2500] for x in block)
 
 
+def section_text(text: str, key: str, size: int = 12000) -> str:
+    """A section of the paper as the tool sees it: its heading ('## title  {#key}') and what follows, subsections
+    included, up to size characters."""
+    lines = text.splitlines()
+    i = next((k for k, l in enumerate(lines) if l.startswith("## ") and l.rstrip().endswith(f"{{#{key}}}")), None)
+    if i is None:
+        return ""
+    return "\n".join(lines[i:])[:size]
+
+
 def _window(text: str, marker: str, size: int = 60000) -> str:
     """For local models with small context: the beginning (abstract, introduction) and the part around the unit."""
     if len(text) <= size:
@@ -201,6 +211,12 @@ def _prompt(u: dict) -> tuple[str, dict]:
     ctx = u.get("_ctx") or ""
     if ctx:
         ctx = f"\n它前后的原文（节选；更多内容在 paper.md）：\n<<<\n{ctx}\n>>>\n"
+    if u["kind"] == "paper":   # a question about the whole paper, or one part of it chosen from the contents
+        part = u.get("text") or "全文"
+        what = ("读者在读这篇论文，就全文提问。" if u["anchor"] == "all"
+                else f"读者在读这篇论文的「{part}」（{u['anchor']}）部分，问题主要针对这一部分；需要时可以查论文的其他部分。")
+        return (PREAMBLE + what + ctx + f"\n读者的问题：\n<<<\n{u['question']}\n>>>\n\n"
+                f"用{lang}回答这个问题。answer：直接回答，必要时分点，公式用 $...$。where：答案依据的段落或公式编号（paper.md 里出现过的键）。"), SCHEMA_ASK
     if u.get("question"):
         what = (f"读者在读公式 {u.get('tag', '')}（#{u['anchor']}）：$${u['text']}$$" if u["kind"] == "eq"
                 else f"读者在读第 [¶{u['anchor']}] 段的这几句：\n<<<\n{u['text']}\n>>>")
@@ -210,11 +226,11 @@ def _prompt(u: dict) -> tuple[str, dict]:
               f"where 填它被定义或首次说明的段落编号或公式编号（找不到就留空）。符号写成 $...$ 形式的 LaTeX。全部用{lang}。")
     if u["kind"] == "eq":
         return (PREAMBLE + f"读者想看懂公式 {u.get('tag', '')}（#{u['anchor']}）：\n$${u['text']}$$\n" + ctx + "\n"
-                f"plain：这个公式在计算或表达什么，2–4 句，说清输入、输出和直觉。\n"
-                f"role：它在方法或推导里起什么作用（由哪里推出、被后文哪里用到），1–2 句。\n" + common), SCHEMA_EXPLAIN
+                "plain：这个公式在计算或表达什么，2–4 句，说清输入、输出和直觉。\n"
+                "role：它在方法或推导里起什么作用（由哪里推出、被后文哪里用到），1–2 句。\n" + common), SCHEMA_EXPLAIN
     return (PREAMBLE + f"读者在第 [¶{u['anchor']}] 段选中了这几句，想看懂它们：\n<<<\n{u['text']}\n>>>\n" + ctx + "\n"
-            f"plain：用平白的话说清这几句在说什么，2–4 句，不要逐字翻译。\n"
-            f"role：这几句在论文的论证里起什么作用（承接哪里、为后面什么做铺垫），1–2 句。\n" + common), SCHEMA_EXPLAIN
+            "plain：用平白的话说清这几句在说什么，2–4 句，不要逐字翻译。\n"
+            "role：这几句在论文的论证里起什么作用（承接哪里、为后面什么做铺垫），1–2 句。\n" + common), SCHEMA_EXPLAIN
 
 
 def _tidy(out, keys: set[str], ask: bool) -> dict:
@@ -271,7 +287,13 @@ def history(pid: str) -> list[dict]:
         u = j.get("unit") or {}
         if not u.get("anchor"):
             continue
-        if r["kind"] == "ask":
+        if r["kind"] == "ask" and u.get("kind") == "paper":   # questions about the paper or a part: one thread per part
+            k = key(u)
+            if k not in by:
+                by[k] = {"unit": {x: u.get(x) for x in ("kind", "anchor", "range", "text")}, "out": None, "qa": []}
+                out.append(by[k])
+            asks.append(j)
+        elif r["kind"] == "ask":
             asks.append(j)
         else:
             j["qa"] = []
@@ -308,8 +330,10 @@ async def explain(pid: str, u: dict, regen: bool = False) -> dict:
     if not config.load().get("ai_enabled"):
         raise agents.AgentError("AI 功能没有开启（设置 → AI 工具）")
     u = {**u, "text": (u.get("text") or "").strip()[:MAX_TEXT], "question": (u.get("question") or "").strip()[:MAX_Q]}
-    if u["kind"] not in ("sent", "eq") or not u["text"] or not u.get("anchor"):
+    if u["kind"] not in ("sent", "eq", "paper") or not u["text"] or not u.get("anchor"):
         raise agents.AgentError("没有可解释的内容")
+    if u["kind"] == "paper" and not u["question"]:
+        raise agents.AgentError("没有问题")
     h = cache_key(pid, u)
     if not regen:
         c = cached(h)
@@ -319,9 +343,10 @@ async def explain(pid: str, u: dict, regen: bool = False) -> dict:
         if h in _inflight and _inflight[h] in agents.JOBS:
             return {"job": _inflight[h]}
     d = await fulltext.get(pid)
-    if d.get("html"):
+    as_pdf = bool(re.fullmatch(r"pg\d+", u["anchor"]))   # asked from the PDF view (also of a paper that has HTML)
+    if d.get("html") and not as_pdf:
         paper, keys = to_text(d["html"])
-    elif d.get("source") == "pdf" and re.fullmatch(r"pg\d+", u["anchor"]):   # read as PDF: its text layer
+    elif as_pdf or (d.get("source") == "pdf" and u["kind"] == "paper"):   # read as PDF: its text layer
         data = await fulltext.pdf(pid)
         if not data:
             raise agents.AgentError("取不到这篇的 PDF")
@@ -331,9 +356,12 @@ async def explain(pid: str, u: dict, regen: bool = False) -> dict:
             raise agents.AgentError("这份 PDF 里没有可读的文字（可能是扫描版）")
     else:
         raise agents.AgentError("这篇没有可排版的全文，暂时不能解释")
-    if u["anchor"] not in keys:
+    if u["kind"] == "paper":   # the whole paper, a section (HTML) or a page (PDF); an unknown part: the whole paper
+        u["_ctx"] = "" if u["anchor"] == "all" else (section_text(paper, u["anchor"]) or context(paper, u["anchor"]))
+    elif u["anchor"] not in keys:
         raise agents.AgentError("在全文里找不到这一段")
-    u["_ctx"] = context(paper, u["anchor"])
+    else:
+        u["_ctx"] = context(paper, u["anchor"])
     agents.pick()   # fail now (no usable tool) rather than in the job
     with _lock:
         jid = agents.submit("explain", _work, h, pid, u, paper, keys)

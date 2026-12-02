@@ -266,17 +266,21 @@
       if (!fits) throw new Error("overflow");
       el._jerr = "";
       watch(el);
+      relaid(el);
     } catch (e) {
       el._jerr = String(e && e.message || e);
       if (el._jgen === gen) { restore(el); el._jfail = el._jkey + "|" + el.innerHTML.length; }
     }
   }
 
+  // the paragraph's nodes were replaced: whatever pointed into them (AI 解释 marks) has to be placed again
+  const relaid = (el) => el.dispatchEvent(new Event("ps-relaid", { bubbles: true }));
   function restore(el) {
     if (!el || el._jsrc == null) return;
     el.innerHTML = el._jsrc; el._jsrc = null;
     el.classList.remove("kp");
     ro && ro.unobserve(el);
+    relaid(el);
   }
 
   // width or font size changed (rotation, font setting): break the lines again

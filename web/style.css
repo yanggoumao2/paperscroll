@@ -688,6 +688,25 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .pdf-pages { width: calc(100% * var(--pdf-zoom, 1)); max-width: calc(980px * var(--pdf-zoom, 1)); margin: 0 auto; }
 .pdf-page { position: relative; margin: 0 auto 10px; background: #fff; box-shadow: var(--shadow); width: 100%; }
 .pdf-page canvas { display: block; width: 100%; height: 100%; }
+.pdf-ov { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pdf-ov .ex-mk { position: absolute; border-bottom: 2px dotted var(--ochre); box-sizing: border-box; }
+.pdf-ov .pdf-sel { position: absolute; background: rgba(168, 118, 26, .2); border-radius: 2px; }
+.pinching .pdf-ov { visibility: hidden; }
+.rd-pageno { position: absolute; z-index: 1; right: 12px; bottom: calc(12px + var(--safe-b, 0px)); padding: 3px 9px; border-radius: 999px;
+  font: 500 11px/1.4 var(--mono); color: var(--muted); background: var(--paper); border: 1px solid var(--rule); opacity: .92; pointer-events: none; }
+.rd-pageno.hidden { display: none; }
+.rd-toclist .toc-row { display: flex; align-items: center; }
+.rd-toclist .toc-row a { flex: 1; min-width: 0; }
+.rd-toclist .toc-ask { display: none; flex: none; margin-right: 10px; padding: 2px 9px; border: 1px solid var(--rule); border-radius: 999px; background: none;
+  color: var(--ochre); font-size: 12.5px; }
+.reader.ai-on .rd-toclist .toc-ask { display: block; }
+.rd-pop .ex-scope { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; color: var(--muted); }
+.rd-pop .ex-scope select { flex: 1; min-width: 0; font-size: 13px; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink); }
+.rd-pop .ex-chat .ex-empty { color: var(--muted); font: 400 13px/1.55 var(--sans, sans-serif); margin: 4px 0 8px; }
+.rd-pop .ex-chat .ex-empty:empty { display: none; }
+.rd-pop .ex-scope > span { font-weight: 400; }
+.rd-toclist a .toc-pg { float: right; margin-left: 10px; font: 500 11px/1.9 var(--mono); color: var(--muted); }
+.rd-pop .tr-out { margin-top: 8px; font-size: 15px; line-height: 1.65; }
 .pinching .textLayer { visibility: hidden; }   /* invisible anyway; not rastered into the pinch layer */
 .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; -webkit-text-size-adjust: none; text-size-adjust: none;
   forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0; }
@@ -717,6 +736,11 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .agent { padding: 10px 12px; background: var(--paper-2); border-left: 3px solid var(--ink); display: flex; flex-direction: column; gap: 6px; }
 .agent .muted, .agent-missing { color: var(--muted); font-size: 12.5px; }
 .agent b.ok { color: #2f7a3e; font-size: 12.5px; }
+.agent.on { border-left-color: var(--red); background: var(--red-soft); }
+.agent .agent-on { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11.5px; font-weight: 600; }
+.rd-pop .ex-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.rd-pop .ex-head .pop-k { margin: 0; }
+.rd-pop .ex-model { flex: 1; min-width: 0; max-width: 260px; font: 12px var(--sans, sans-serif); padding: 3px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink-2); }
 .agent b.warn { color: var(--red); font-size: 12.5px; }
 .agent .agent-res { font-family: var(--mono); font-size: 12px; margin-left: 8px; }
 .agent .row select { max-width: 100%; }
@@ -731,6 +755,12 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rd-pop .ex-sec { margin-top: 10px; font-size: 14px; line-height: 1.6; }
 .rd-pop .ex-sec > b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
 .rd-pop .ex-term { margin: 4px 0; }
+.rd-pop .ex ul, .rd-pop .ex ol { margin: 4px 0; padding-left: 1.3em; }
+.rd-pop .ex li { margin: 2px 0; }
+.rd-pop .ex-h { font-weight: 700; margin: 8px 0 2px; }
+.rd-pop .ex-gap { height: .6em; }
+.rd-pop .ex code { font-family: var(--mono); font-size: .9em; background: var(--ochre-soft); padding: 0 3px; border-radius: 2px; }
+.rd-pop .ex .m.md { display: block; overflow-x: auto; margin: 6px 0; }
 .rd-pop .ex-t { font-weight: 700; margin-right: 6px; }
 .rd-pop .ex-go { padding: 2px 8px; font-size: 12px; margin: 0 0 0 4px; }
 .rd-pop .ex-meta { margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
