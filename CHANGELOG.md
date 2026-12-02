@@ -2,9 +2,52 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
-## Unreleased (0.6.0)
+## 0.6.0 — 2026-12-02
 
-- License: from this version on, PaperScroll is source-available under the PolyForm Strict License 1.0.0 instead
+**Full-text reader**
+- PDF papers (and papers opened as PDF): a tap takes a whole paragraph to translate (译这段) or explain
+  (解释这段); a long-press selection can be widened to its paragraph (解释整段). Paragraphs are found on one- and
+  two-column pages. Pinch with two fingers to zoom (1–4×).
+- PDF contents (目录): the PDF's bookmarks, or its headings found in the text, with page numbers.
+- Page number at the bottom right: pages for PDFs, screens for the web version.
+- A tap selects a sentence, a long-press selects freely; tapping a paragraph no longer translates it; selections
+  stay inside their paragraph. Tables written by LaTeXML as spans are shown as tables; leftover LaTeX preamble
+  arguments above the abstract are gone.
+
+**AI tools (optional, off by default)**
+- Uses an AI tool already on your computer (Codex, Claude Code, Antigravity, Gemini CLI, Ollama and others),
+  with your own account, only when you tap: explain sentences, a paragraph or a formula, ask follow-up
+  questions, or ask about the whole paper or one section (问 AI, or 问 beside a contents entry) without
+  selecting anything.
+- Answers cite the paper and are kept: explained parts get a dotted underline and reopen with their
+  conversation. Markdown and formulas in answers are shown formatted.
+- 设置 → AI 工具 names the tool and model in use; the answer window can switch them.
+- Without any AI tool, or with AI switched off, nothing changes: the AI buttons are simply not shown.
+
+**Sources**
+- Conferences (NeurIPS, ICML, ICLR, CVPR, ICCV, ACL, EMNLP, ICRA, IROS, CoRL, …) and any journal or conference
+  found by search; venues suggested by research field (OpenAlex fields and subfields). Venue papers use their
+  arXiv version when there is one (figure, web full text, AI), and arXiv papers accepted at a followed venue
+  join it. Journals and conferences are kept for at least a year. New field: geography and remote sensing.
+- Figure 1 is cut out of PDFs for papers without an arXiv version (instead of the first page).
+- Every affiliation is listed and numbered to its authors; parent institutions are merged into their part.
+- Semantic Scholar data (TL;DR, citations, venue) updates again: a batch it does not know yet no longer stops
+  the run.
+
+**Storage, memory, start-up**
+- Figures, full texts and AI conversations unused for 30 days are removed and capped (300 MB each); settings
+  show the disk use and can clear caches. Less memory in the background (OpenBLAS threads, the embedding model
+  and the PDF helper are released when idle).
+- Settings save themselves.
+- Slow links (a relayed Tailscale connection): no blank screen while the page loads, the offline page retries
+  by itself, and a UI update is downloaded before the page reloads.
+
+**Android app 0.4.0**
+- The keyboard no longer covers text fields; off home Wi-Fi the app connects through Tailscale instead of
+  giving up on the LAN address; a start-up screen covers the wait for the computer.
+
+**License**
+- From this version on, PaperScroll is source-available under the PolyForm Strict License 1.0.0 instead
   of MIT. You may read the code and use the app for noncommercial purposes; changing it, building on it or
   redistributing it needs written permission. Contributors may change the code to send pull requests, and grant
   the maintainer a license to their contributions (see LICENSE and CONTRIBUTING.md). Versions up to 0.5.2 stay
