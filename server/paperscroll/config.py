@@ -26,6 +26,7 @@ DEFAULTS = {
     "openalex_api_key": "",
     "deepl_api_key": "",
     "translate_lang": "ZH-HANS",
+    "translate_engine": "auto",   # translate.ENGINES: DeepL when a key is set, else the AI tool
     "sync_times": ["12:35", "23:30"],
     "host": "0.0.0.0",       # reachable from phones on the same Wi-Fi; every request needs the pairing token (auth.py)
     "auto_tailscale": False,  # desktop app: forward port 8766 over Tailscale automatically when Tailscale is signed in

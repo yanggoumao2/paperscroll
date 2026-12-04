@@ -2,6 +2,36 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.7.0 — 2026-12-04
+
+- New page 风向 (field trends, in the bottom bar): what your field publishes compared with what the feed shows you,
+  so a direction you see a lot is not mistaken for the mainstream. It takes every paper of one arXiv category (by
+  default the one most of your reading comes from; any followed category with at least 600 papers can be chosen)
+  and groups it into about 8 broad and 24 fine directions. The page lists the directions you may be missing
+  (large or rising, but rarely in your feed) with a sentence on each and entry papers you have not been shown,
+  then the directions you see a lot, and a folded 领域全貌 with every direction's share and recent growth.
+- Only directions that come out the same when the grouping is repeated with other random seeds are shown, and
+  each rise or fall is checked against a plain keyword count. Computed in the background once a week, starting
+  as soon as the library is loaded (about two minutes for 7,000 papers).
+- The feed gets a 领域风向 card now and then (about one card in ten, at most one per batch) from directions you
+  may be missing, with the reason on the card; fewer if you keep skipping them. Rising directions you already
+  read a lot are not pushed.
+- 译 can use the AI tool from settings instead of DeepL, for readers who cannot get a DeepL key (#3). Settings →
+  翻译 has a new choice: 自动 (DeepL when a key is set, otherwise the AI tool), DeepL, or AI 工具. The AI tool is
+  slower than DeepL (about half a minute to a minute per call with Codex) and uses your own account; its results
+  are cached like DeepL's. A paragraph whose formulas or citations it changed is shown in the original rather
+  than garbled.
+- While a translation runs, 译 reads 翻译中 and pulses, and a note says the AI tool is working; translating a
+  section of the full text shows its progress under the heading (3 / 18 段) and, if it stops, how far it got.
+  Sections are translated in small batches, three at a time, each shown as soon as it is back.
+- Translating a section of the full text now includes its bullet lists (a contribution list, say); they were
+  skipped before.
+- Full text: raw PDF link code that arXiv's converter prints as text (attr/Border … /URI (…) with ¡¡ ¿¿) is
+  replaced by a plain link. Papers already opened are converted again.
+- No more coloured bars on the left of boxes (status boxes, quotes, translations, explanations, the desktop tab
+  bar); they use rounded backgrounds instead.
+- Android app 0.7.0: the PaperScroll title on the start page is centred (it sat on the left).
+
 ## 0.6.2 — 2026-12-02
 
 - First library build no longer hangs on 「正在建立论文库」 when arXiv cannot be reached (common in mainland

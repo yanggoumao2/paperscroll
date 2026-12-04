@@ -98,7 +98,8 @@ public class MainActivity extends BridgeActivity {
         title.setTypeface(Typeface.SERIF);
         title.setTextColor(ink);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
-        box.addView(title);
+        // WRAP_CONTENT: a vertical LinearLayout's default child is MATCH_PARENT wide, which left-aligned the name
+        box.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);

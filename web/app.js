@@ -149,8 +149,9 @@
   const hi = (s) => esc(hyph(s || "")).replace(/(?:(?:&gt;|[+~≈])?\d+(?:\.\d+)?\s?(?:%|×|x\b|-fold|\s?pp\b|\s?(?:percentage )?points\b))|\bstate-of-the-art\b|\bSOTA\b/gi, (m) => `<b class="num">${m}</b>`);
   const pct = (t) => (t < 1 ? "&lt;1%" : Math.round(t) + "%");
   function whyHTML(c) {
-    if (c.explore) return `<span class="w-ex">邻近领域</span>与你常看的方向相关`;
     const w = c.why || {}, bits = [];
+    if (w.reason === "trend") return `<span class="w-ex">领域风向</span>${w.kind === "rising" ? "正在升温" : "你很少刷到"}的方向 <i>${esc(w.label || "")}</i>`;
+    if (c.explore) return `<span class="w-ex">邻近领域</span>与你常看的方向相关`;
     if (w.reason === "interest" && w.label) bits.push(`你常看 <i>${esc(w.label)}</i>`);
     else if (w.reason === "session") bits.push(w.label ? `接着刚才的 <i>${esc(w.label)}</i>` : "接着你刚才在看的");
     else if (w.reason === "author" && w.label) bits.push(`你喜欢过 <i>${esc(w.label)}</i> 的论文`);
@@ -785,18 +786,33 @@
   });
 
   // ---------------------------------------------------------------- translation (only on request)
-  // A tap on 译 translates this paper's title and abstract sentences (DeepL on the computer, cached there);
+  // A tap on 译 translates this paper's title and abstract sentences (DeepL or the AI tool on the computer, cached there);
   // a second tap shows the original again. Selecting any text offers to translate just the selection.
   const LANG_ATTR = { "ZH-HANS": "zh-Hans", "ZH-HANT": "zh-Hant", "EN-US": "en", "PT-BR": "pt" };
   const langAttr = (l) => LANG_ATTR[l] || (l || "zh").toLowerCase();
+  const TR_WAIT = 300000;   // the AI tool can take a minute or more (the computer gives up at 280 s)
+  // who translates now ("deepl" | "ai" | null): the AI tool is slow, so the reader is told it is working
+  let trActive;
+  const trInfo = () => api("/api/translate/info").then((t) => { trActive = t.active; return t; });
+  const trHint = () => trActive === "ai" ? "正在用 AI 工具翻译，通常要半分钟到一分钟…" : "正在翻译…";
+  async function trStart(btn) {   // false: already running
+    if (btn?.classList.contains("busy")) { toast(trHint(), 2400); return false; }
+    if (btn) { btn.classList.add("busy"); btn.textContent = "翻译中"; }
+    if (trActive === undefined) await Promise.race([trInfo().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
+    if (trActive === "ai") toast(trHint(), 3500);
+    return true;
+  }
+  function trEnd(btn) { if (btn) { btn.classList.remove("busy"); if (btn.textContent === "翻译中") btn.textContent = "译"; } }
   async function getTranslation(c) {
     if (c._tr) return c._tr;
-    c._tr = await api("/api/translate", { method: "POST", body: { id: c.id }, timeout: 45000 });
+    c._tr = await api("/api/translate", { method: "POST", body: { id: c.id }, timeout: TR_WAIT });
     return c._tr;
   }
   function trError(e) {
     const m = e.message || "";
-    toast(/no DeepL/.test(m) ? "先在设置里填 DeepL key" : /quota/.test(m) ? "DeepL 本月额度用完了" : "翻译失败：" + m, 2600);
+    toast(/no translation engine/.test(m) ? "先在设置里填 DeepL key，或开启 AI 工具"
+      : /no DeepL/.test(m) ? "先在设置里填 DeepL key" : /AI tool is off/.test(m) ? "先在设置里开启 AI 工具"
+      : /quota/.test(m) ? "DeepL 本月额度用完了" : "翻译失败：" + m.replace(/^AI tool: /, ""), 2600);
   }
   async function translateCard(c, el, btn) {
     if (!el) return;
@@ -805,9 +821,9 @@
       el._orig = null; el.classList.remove("translated"); btn?.classList.remove("on"); if (btn) btn.textContent = "译";
       fitCard(el); return;
     }
-    btn?.classList.add("busy");
+    if (!(await trStart(btn))) return;
     let tr;
-    try { tr = await getTranslation(c); } catch (e) { trError(e); return; } finally { btn?.classList.remove("busy"); }
+    try { tr = await getTranslation(c); } catch (e) { trError(e); return; } finally { trEnd(btn); }
     const L = langAttr(tr.lang), roles = c.roles || {}, S = tr.sents || [];
     const orig = [];
     const swap = (node, html) => { if (!node) return; window.psJustify?.restore(node); orig.push([node, node.innerHTML, node.getAttribute("lang") || "en"]); node.innerHTML = html; node.setAttribute("lang", L); };
@@ -834,9 +850,9 @@
       box._orig = null; btn.classList.remove("on"); btn.textContent = "译";
       window.psJustify?.apply($(".abs", box)); return;
     }
-    btn.classList.add("busy");
+    if (!(await trStart(btn))) return;
     let tr;
-    try { tr = await getTranslation(c); } catch (e) { trError(e); return; } finally { btn.classList.remove("busy"); }
+    try { tr = await getTranslation(c); } catch (e) { trError(e); return; } finally { trEnd(btn); }
     const L = langAttr(tr.lang), orig = [];
     const swap = (node, html) => { if (!node) return; orig.push([node, node.innerHTML, node.getAttribute("lang") || "en"]); node.innerHTML = html; node.setAttribute("lang", L); };
     swap($("h3", box), esc(tr.title));
@@ -880,10 +896,10 @@
   selBtn.addEventListener("pointerdown", (e) => e.preventDefault());   // keep the selection while tapping
   selBtn.addEventListener("click", async () => {
     const text = selText; selBtn.classList.add("hidden");
-    selPop.innerHTML = `<div class="tp-src">${esc(text.length > 160 ? text.slice(0, 160) + "…" : text)}</div><div class="tp-out">翻译中…</div>`;
+    selPop.innerHTML = `<div class="tp-src">${esc(text.length > 160 ? text.slice(0, 160) + "…" : text)}</div><div class="tp-out">${esc(trHint())}</div>`;
     selPop.classList.remove("hidden");
     try {
-      const r = await api("/api/translate", { method: "POST", body: { texts: [text] }, timeout: 45000 });
+      const r = await api("/api/translate", { method: "POST", body: { texts: [text] }, timeout: TR_WAIT });
       $(".tp-out", selPop).textContent = r.texts[0];
       $(".tp-out", selPop).setAttribute("lang", langAttr(r.lang));
     } catch (e) { selPop.classList.add("hidden"); trError(e); }
@@ -1352,6 +1368,7 @@
       if (on !== aiOn) body.enabled = on;
       renderAgents(await api("/api/agents/settings", { method: "PUT", body, timeout: 60000 }));
       window.psExplain?.refresh();
+      if ("enabled" in body) api("/api/translate/info").then(renderTranslate).catch(() => {});   // may change who translates
       savedMark($("#s-agents"));
     } catch (e) { toast("保存失败：" + e.message); }
   }
@@ -1359,11 +1376,15 @@
   $("#s-agents").addEventListener("change", (e) => { if (e.target.closest(".agent-model")) saveAgents(); });
 
   function renderTranslate(t) {
+    trActive = t.active;
     $("#s-tr-lang").innerHTML = Object.entries(t.langs).map(([k, v]) => `<option value="${esc(k)}" ${k === t.lang ? "selected" : ""}>${esc(v)}</option>`).join("");
     const u = t.usage;
-    $("#s-tr-usage").textContent = !t.has_key ? "未设置 DeepL key：翻译不可用"
-      : u && u.limit ? `DeepL 本月已用 ${u.used.toLocaleString()} / ${u.limit.toLocaleString()} 字符（每篇约 1,500）`
-      : "DeepL key 已设置";
+    $("#s-tr-engine").value = t.engine || "auto";
+    $("#s-tr-usage").textContent = t.active === "ai" ? "用设置里的 AI 工具翻译：每篇要等几秒到一分钟，使用你自己账号的额度"
+      : t.active === "deepl" ? (u && u.limit ? `DeepL 本月已用 ${u.used.toLocaleString()} / ${u.limit.toLocaleString()} 字符（每篇约 1,500）` : "DeepL key 已设置")
+      : t.engine === "ai" ? "AI 工具没有开启（见下方「AI 工具」）：翻译不可用"
+      : t.engine === "deepl" ? "未设置 DeepL key：翻译不可用"
+      : "未设置 DeepL key，也没有开启 AI 工具：翻译不可用";
   }
   function renderRecsys(r) {
     if (r.version === "v1") { $("#s-recsys").textContent = "当前使用旧版推荐（只用课题和喜欢）"; return; }
@@ -1649,6 +1670,10 @@
       if (name === "deepl_api_key") { state.cards.forEach((c) => { c._tr = null; }); api("/api/translate/info").then(renderTranslate).catch(() => {}); }
     });
   }
+  $("#s-tr-engine").addEventListener("change", async () => {
+    if (!(await putConfig({ translate_engine: $("#s-tr-engine").value }, $("#s-tr-engine")))) return;
+    api("/api/translate/info").then(renderTranslate).catch(() => {});
+  });
   $("#s-tr-lang").addEventListener("change", async () => {
     if (!(await putConfig({ translate_lang: $("#s-tr-lang").value }, $("#s-tr-lang")))) return;
     state.cards.forEach((c) => { c._tr = null; });
@@ -1666,6 +1691,84 @@
   $("#s-theme").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; reading.theme = b.dataset.v; ls.set("theme", reading.theme); applyReading(); });
   $("#s-font").addEventListener("input", (e) => { reading.font = +e.target.value; ls.set("font", reading.font); applyReading(); requestAnimationFrame(refitAll); $("#s-font-v").textContent = reading.font + "px"; });
 
+  // ---------------------------------------------------------------- 风向 (field trends: trends.py)
+  // What the user's field publishes next to what the feed showed them, in plain words. Computed on the computer in
+  // the background; while it runs only the status line changes (re-drawing the page would close an open picker).
+  let trTimer = null, trShown = "";
+  const catZh = (c) => { for (const g of window.ARXIV_CATS || []) for (const it of g.items) if (it[0] === c) return it[2]; return ""; };
+  const trPct = (x) => (x == null ? "—" : x > 0 && x < 0.005 ? "不到 0.5%" : (x * 100).toFixed(x < 0.1 ? 1 : 0) + "%");
+  const trField = (c) => `${esc(c)}${catZh(c) ? " " + esc(catZh(c)) : ""}`;
+  async function loadTrends() {
+    clearTimeout(trTimer);
+    const body = $("#tr-body");
+    let r;
+    try { r = await api("/api/trends", { timeout: 40000 }); }
+    catch { if (!trShown) body.innerHTML = '<div class="empty">连不上电脑，稍后再试</div>'; return; }
+    const res = r.result, st = r.status, running = st.state === "running";
+    const sel = $("#tr-scope");
+    if (document.activeElement !== sel) {   // never rebuild the picker while it is open
+      sel.innerHTML = `<option value="">跟随我的阅读</option>` + r.options.map((o) => `<option value="${esc(o.cat)}">${trField(o.cat)}</option>`).join("");
+      sel.value = r.scope || "";
+    }
+    const d = res ? new Date(res.computed_at) : null;
+    $("#tr-sub").innerHTML = running ? `正在整理${r.scope ? " " + trField(r.scope) + " 的" : ""}方向，大约一两分钟…`
+      : res ? `${trField(res.scope)} · ${res.n} 篇论文 · ${d.getMonth() + 1} 月 ${d.getDate()} 日更新` : "";
+    const key = res ? res.scope + res.computed_at : running ? "running" : "none:" + (st.error || "");
+    if (key !== trShown) {
+      trShown = key;
+      try { body.innerHTML = trBody(res, st, r.options.length); bindTrends(); }
+      catch (e) { body.innerHTML = `<div class="empty">这一页显示出错了：${esc(String((e && e.message) || e))}</div>`; }
+    }
+    if (running && $("#view-trends").classList.contains("active")) trTimer = setTimeout(loadTrends, 4000);
+  }
+  function trBody(res, st, nOptions) {
+    if (!res) {
+      if (st.state === "running") return '<div class="empty">正在整理你所在领域的方向…</div>';
+      if (st.state === "error") return `<div class="empty">暂时整理不出来：${esc(st.error || "")}</div>`;
+      return `<div class="empty">${nOptions ? "第一次整理会在下次同步后自动进行" : "论文还不够多，同步完成后会自动整理"}</div>`;
+    }
+    const yours = (x) => (res.seen ? x.seen / res.seen : 0);
+    const fine = res.coarse.flatMap((c) => c.fine);
+    const has = (x, f) => x.flags.indexOf(f) >= 0;
+    const both = (x) => has(x, "blind") && has(x, "rising");
+    const plenty = (x) => has(x, "over") || (res.judge && x.exposure >= 1);   // already in your feed a lot: not news
+    const missed = fine.filter((x) => !plenty(x) && ((res.judge && has(x, "blind")) || has(x, "rising")))
+      .sort((a, b) => both(b) - both(a) || b.share - a.share).slice(0, 4);
+    const over = res.judge ? fine.filter((x) => has(x, "over")) : [];
+    const say = (x) => {
+      const bits = [`占领域论文的 ${trPct(x.share)}`];
+      if (res.judge) bits.push(yours(x) < 0.005 ? "你的推荐里几乎没有" : `你的推荐里占 ${trPct(yours(x))}`);
+      if (has(x, "rising")) bits.push(`最近一个月比之前多了 ${Math.round((x.growth - 1) * 100)}%`);
+      return bits.join("，") + "。";
+    };
+    const tag = (x) => (has(x, "rising") ? '<span class="tr-tag up">正在升温</span>' : '<span class="tr-tag">你很少看到</span>');
+    const papers = (x) => (x.papers.length ? `<div class="tr-from">可以从这几篇开始：</div><ol class="tr-papers">${x.papers.map((p) =>
+      `<li data-pid="${esc(p.id)}">${esc(p.title)}${p.survey ? ' <span class="tr-kind">综述</span>' : ""}</li>`).join("")}</ol>` : "");
+    const maxShare = Math.max(...res.coarse.map((c) => c.share));
+    return `
+      <p class="tr-lead">把 <b>${trField(res.scope)}</b> 领域近几个月的论文，和推荐给你的论文放在一起比一比。</p>
+      ${missed.length ? `<h2 class="tr-h2">${res.judge ? "你可能错过的方向" : "正在升温的方向"}</h2>
+        ${missed.map((x) => `<div class="tr-card"><div class="tr-ch"><b>${esc(x.name)}</b>${tag(x)}</div><p>${say(x)}</p>${papers(x)}</div>`).join("")}` : ""}
+      ${over.length ? `<h2 class="tr-h2">你看得比较多的方向</h2>
+        ${over.map((x) => `<div class="tr-card slim"><b>${esc(x.name)}</b><p>领域里占 ${trPct(x.share)}，你的推荐里占 ${trPct(yours(x))}。</p></div>`).join("")}` : ""}
+      ${res.judge ? "" : '<p class="tr-lead">你刚开始用，推荐给你的论文还不多；多刷一阵后，这里会告诉你哪些方向你可能错过了。</p>'}
+      <details class="tr-all"><summary>领域全貌 · ${res.coarse.length} 个大方向</summary>
+        ${res.coarse.map((c) => `<div class="tr-row"><span class="tr-rn">${esc(c.name)}${has(c, "rising") ? ' <i class="tr-up">↑</i>' : has(c, "falling") ? ' <i class="tr-down">↓</i>' : ""}</span>
+          <span class="tr-meter"><i style="width:${(c.share / maxShare) * 100}%"></i></span><span class="tr-rp">${trPct(c.share)}</span></div>`).join("")}
+      </details>
+      <p class="tr-foot">按这个领域的全部论文统计，每周自动更新。这些方向的论文也会偶尔以「领域风向」卡片出现在推荐里。</p>`;
+  }
+  function bindTrends() {
+    $$("#tr-body [data-pid]").forEach((li) => li.addEventListener("click", async () => {
+      try { openDetail(await api("/api/paper/" + encodeURIComponent(li.dataset.pid))); } catch { toast("打不开这篇论文"); }
+    }));
+  }
+  $("#tr-scope").addEventListener("change", async (e) => {
+    e.target.blur();
+    try { await api("/api/trends/refresh", { method: "POST", body: { scope: e.target.value || null } }); } catch { toast("连不上电脑"); }
+    loadTrends();
+  });
+
   // ---------------------------------------------------------------- navigation
   function showView(v) {
     $$(".view").forEach((x) => x.classList.toggle("active", x.id === "view-" + v));
@@ -1674,6 +1777,7 @@
     else if (feedStale) { feedStale = false; refreshFeed(true); }   // the topic or sources changed in settings
     else requestAnimationFrame(refitAll);
     if (v === "library") loadLibrary();
+    if (v === "trends") loadTrends();
     if (v === "settings") loadSettings();
   }
   $(".tabbar").addEventListener("click", (e) => { const b = e.target.closest("button[data-view]"); if (b) showView(b.dataset.view); });
@@ -1803,6 +1907,7 @@
     setTimeout(() => { if (document.activeElement === el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 400);
   });
   // shared with reader.js (全文精读)
-  window.psApp = { $, $$, api, abs, esc, toast, openUrl, openViewer, trError, langAttr, ls };
+  window.psApp = { $, $$, api, abs, esc, toast, openUrl, openViewer, trError, langAttr, ls, trHint, trInfo, TR_WAIT };
+  setTimeout(() => trInfo().catch(() => {}), 4000);   // know early whether the slow AI tool translates
   boot();
 })();

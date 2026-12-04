@@ -72,7 +72,7 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
   a long-press selects words; 译 translates the selection or a whole section. Built from arXiv's HTML version of
   the LaTeX source; other papers open as PDF pages in the app, where a tap takes a whole paragraph (translate or
   explain it), with contents from the PDF, a page number and pinch to zoom.
-- On-demand translation with DeepL (free key): a whole card, the close reading, or just the selected text.
+- On-demand translation with DeepL (free key) or the AI tool set up in settings: a whole card, the close reading, or just the selected text.
 - Paper and night themes, font size, and three densities: 精简 (method only, larger figure), 标准, 详读 (text
   complete, every author).
 - On a computer each paper is a two-column spread that fills the screen; phones and tablets in portrait get cards.
@@ -99,6 +99,9 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
 - Four knobs: recency, topical strictness, quality (accepted / highly cited) and novelty; occasional
   *adjacent-field* cards keep you out of a bubble.
 - Every card says why it was picked ("top 1% match · mentions *diffusion policy*").
+- *Field trends* (风向): your field's directions with their share of the field next to their share of your feed,
+  and which ones are rising, so a direction you happen to see a lot is not mistaken for the mainstream. Blind
+  spots and rising directions get entry papers, and an occasional 领域风向 card in the feed.
 
 **Keeping**
 - Library of liked / saved / noted / hidden papers with margin notes.

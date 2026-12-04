@@ -121,6 +121,8 @@ def run_pipeline(full: bool = False) -> None:
             STATUS.update(state="idle", step="")
             _clear_retry()
             again = bool(_unsynced())   # categories were added while this run was going: fetch them now
+        from . import trends
+        trends.maybe_refresh()   # 领域风向: in the background, at most weekly (or when the chosen field changed)
     except Exception as ex:
         log.exception("pipeline failed")
         STATUS.update(state="error", step="", ingest="", last_error=f"{STATUS.get('step') or '同步'}：{ex}"[:200])
@@ -184,6 +186,9 @@ def start() -> None:
         # fresh install: the first-run page asks for the field (categories) first; saving it starts the sync
         log.info("waiting for the first-run setup before the first sync")
         return
+    # 领域风向: brought up to date as soon as the library is loaded, without waiting for a sync (which can take long)
+    from . import trends
+    threading.Thread(target=lambda: embed.INDEX.ready.wait() and trends.maybe_refresh(), daemon=True).start()
     if stale or set(config.load()["categories"]) - synced:
         trigger()
 

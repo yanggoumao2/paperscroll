@@ -8,7 +8,8 @@ ByteDance's Monolith paper), scaled down to one user on one machine:
 2. Multiple interests: papers you engaged with are clustered (weighted spherical k-means); each cluster is a
    separate retrieval channel, so two unrelated interests are not averaged into a vector that matches neither.
 3. Several recall channels: every interest, your written topic/keywords, the current session, authors you liked,
-   and exploration.
+   exploration, and 领域风向 (trends.py): papers from directions of your field that are large or rising but that
+   the feed has shown you rarely, at most one card per batch.
 4. A Thompson-sampling bandit decides how many cards each channel gets: channels whose cards you recently read
    get more, channels you keep skipping get fewer, untried ones are still sampled now and then.
 5. Ranking within a channel: a hand-set linear score whose non-personal weights (recency, citations, venue,
@@ -394,6 +395,16 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
 
     noise = {"stable": 0.0, "balanced": 0.15, "surprise": 0.4}.get(prefs.get("novelty"), 0.15)
 
+    # 领域风向: entry papers of blind-spot / rising directions, in the order trends.py ranked them
+    from . import trends
+    trend_rank = np.full(N, np.inf)
+    trend_info: dict[int, dict] = {}
+    for r_, c in enumerate(trends.channel()):
+        i = pos.get(c["id"])
+        if i is not None and i not in trend_info:
+            trend_rank[i] = r_ % 15   # rank within its direction: directions take turns
+            trend_info[i] = c
+
     def channel_scores(arm: str) -> np.ndarray:
         if arm.startswith("i"):
             j = int(arm[1:])
@@ -404,6 +415,8 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
             s = 1.3 * sessz + 0.3 * F["topic"] + generic
         elif arm == "author":
             s = np.where(F["author"] > 0, generic + 2.0 + (Sz.max(axis=1) if Sz.shape[1] else 0), -np.inf)
+        elif arm == "trend":
+            s = np.where(np.isfinite(trend_rank), 0.3 * generic - 0.2 * trend_rank + rng.gumbel(size=N), -np.inf)
         else:   # explore: moderately related papers, not the closest ones
             near = Sz.max(axis=1) if Sz.shape[1] else F["topic"]
             band = (near > 0.4) & (near < 1.6)
@@ -425,6 +438,8 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
     if a_ids:
         arms["author"] = [1.0, 1.5]
     arms["explore"] = [1.0, 1.0]
+    if (mask & np.isfinite(trend_rank)).any():
+        arms["trend"] = [1.0, 1.0]
     if len(arms) == 1 and not has_topic:   # brand-new user without a topic: recent papers
         arms["fresh"] = [2.0, 1.0]
     decay = lambda t: 0.5 ** (max(0.0, fb["now"] - t) / 86400.0 / 7.0)
@@ -435,7 +450,9 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
         if -0.2 <= r <= 0.3:
             continue
         i = pos[p]
-        if Sz.shape[1] and Sz[i].max() > 1.0:
+        if i in trend_info:
+            arm = "trend"
+        elif Sz.shape[1] and Sz[i].max() > 1.0:
             arm = f"i{int(np.argmax(Sz[i]))}"
         elif F["topic"][i] > 1.0 and has_topic:
             arm = "topic"
@@ -447,7 +464,19 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
     explore_scale *= {"strict": 0.4, "balanced": 1.0, "broad": 1.5}.get(prefs.get("fit"), 1.0)
     if skip_streak:
         explore_scale *= 1.8
+    # 领域风向 does not compete in the bandit (your interest channels would always win, which is the very bubble it
+    # is meant to show you out of): a fixed small share instead, about 1 card in 10 and at most one per batch,
+    # scaled by the novelty preference and by how its own cards fared (down to 0.3x if you keep skipping them)
+    trend_arm = arms.pop("trend", None)
+    q = 0.0
     slots = thompson({k: tuple(v) for k, v in arms.items()}, n, rng, {"explore": explore_scale})
+    if trend_arm and slots:
+        s_, f_ = trend_arm
+        q = len(slots) / 10 * {"stable": 0.6, "balanced": 1.0, "surprise": 1.5}.get(prefs.get("novelty"), 1.0)
+        q *= float(np.clip(2 * s_ / (s_ + f_), 0.3, 1.5))
+        if rng.random() < min(q, 1.0):
+            slots[int(rng.integers(len(slots)))] = "trend"
+    LAST["trend_share"] = None if not trend_arm else round(min(q, 1.0) / max(1, len(slots)), 3)
 
     picked: list[int] = []
     source: dict[int, str] = {}
@@ -494,6 +523,8 @@ def recommend(profile: dict, q_topic, bm: dict, n: int, window_days: int, exclud
             w_ = {"reason": "explore"}
         elif arm == "topic":
             w_ = {"reason": "topic"}
+        elif arm == "trend":
+            w_ = {"reason": "trend", "label": trend_info[i]["label"], "kind": trend_info[i]["kind"]}
         if q_topic is not None:
             w_["top"] = round(max(0.1, float((pool_topic > F["topic"][i]).mean() * 100)), 1)
         why[pid] = w_

@@ -417,19 +417,44 @@
     return div;
   }
   async function translateSection(sec, btn) {
-    if (!sec || btn.classList.contains("busy")) return;
-    const ps = $$("p.tp", sec).filter((p) => !(p.nextElementSibling && p.nextElementSibling.classList.contains("p-tr")));
+    if (!sec) return;
+    if (btn.classList.contains("busy")) { toast(A.trHint(), 2400); return; }
+    // body paragraphs and list items (contribution bullets); not captions or table cells
+    const ps = $$("p.tp, li > p", sec).filter((p) => !p.closest("figcaption, td, th") && !(p.nextElementSibling && p.nextElementSibling.classList.contains("p-tr")));
     if (!ps.length) { $$(".p-tr", sec).forEach((x) => x.classList.remove("hidden")); return; }
-    btn.classList.add("busy");
-    try {
-      for (let i = 0; i < ps.length; i += 40) {
-        const part = ps.slice(i, i + 40), keeps = part.map(() => []);
-        const texts = part.map((p, k) => toXml(source(p), keeps[k]));
-        const r = await api("/api/translate", { method: "POST", body: { texts, xml: true }, timeout: 90000 });
-        part.forEach((p, k) => p.after(fromXml(r.texts[k], keeps[k], langAttr(r.lang))));
+    btn.classList.add("busy"); btn.textContent = "翻译中";
+    // a status line under the heading: who is translating, how far it got, or what went wrong
+    const st = document.createElement("div");
+    st.className = "tr-status";
+    btn.closest(".h").after(st);
+    let done = 0, failed = null;
+    const show = () => { st.textContent = `${A.trHint().replace(/…$/, "")}（${done} / ${ps.length} 段）`; };
+    show();
+    A.trInfo().then(show).catch(() => {});
+    // small batches, a few at a time: each shows as soon as it is back (the AI tool runs them side by side)
+    const batches = [];
+    for (let i = 0; i < ps.length; i += 4) batches.push(ps.slice(i, i + 4));
+    const one = async (part) => {
+      const keeps = part.map(() => []);
+      const texts = part.map((p, k) => toXml(source(p), keeps[k]));
+      const r = await api("/api/translate", { method: "POST", body: { texts, xml: true }, timeout: A.TR_WAIT });
+      part.forEach((p, k) => p.after(fromXml(r.texts[k], keeps[k], langAttr(r.lang))));
+      done += part.length; show();
+    };
+    let next = 0;
+    const worker = async () => {
+      while (next < batches.length && !failed) {
+        try { await one(batches[next++]); } catch (e) { failed = failed || e; }
       }
-    } catch (e) { trError(e); }
-    finally { btn.classList.remove("busy"); }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    btn.classList.remove("busy"); btn.textContent = "译";
+    if (failed) {
+      st.classList.add("err");
+      st.textContent = `翻译没有完成（${done} / ${ps.length} 段），再点「译」继续`;
+      trError(failed);
+      setTimeout(() => st.remove(), 8000);
+    } else st.remove();
   }
 
   // ---------------------------------------------------------------- PDF (papers without an HTML version)

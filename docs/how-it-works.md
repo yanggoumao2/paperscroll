@@ -37,6 +37,31 @@ and the keywords it mentions, shown as *为何推荐 (why recommended)*.
 Dwell time is recorded (`view` ≥ 1.5 s, otherwise `skip`) for future use; likes, saves, notes and hides update the
 profile immediately.
 
+## Field trends (`trends.py`)
+
+The feed follows what you like, so it is a poor picture of the field. The 风向 page looks at every paper of one
+arXiv category instead (by default the one most of your reading comes from):
+
+```
+directions  spherical k-means on the stored embeddings: 8 broad directions (tightest of 10 restarts),
+            each split again by its share of the field (about 24 fine directions)
+stability   the whole split repeated with 5 seeds; a fine direction is shown only if at least 3 of the
+            other 4 runs reproduce it (Jaccard >= 0.7)
+per direction  share of the field · share of the papers the feed showed you (exposure = their ratio)
+            growth = share in the last 4 complete weeks / share in the 8 before (binomial z)
+            words that set it apart (c-TF-IDF) and the same numbers for its top word, counted directly
+flags       盲区: at least average size, exposure < 0.5 · 看多了: exposure >= 2.5
+            升温 / 降温: z >= 2, a change of at least 20%, and the keyword count agreeing
+```
+
+Single k-means runs with 24 clusters disagreed with each other (adjusted Rand index about 0.5 on a robotics
+library); best-of-10 with 8 clusters reached 0.97, and the nested split 0.8. A stronger embedding model
+(Qwen3-Embedding-0.6B, SPECTER2) did not make the split more stable, so the stored MiniLM vectors are used.
+
+Entry papers of blind-spot and rising directions (unseen, near the centre, cited / accepted / surveys first) form the
+recommender's 领域风向 channel: about one card in ten, at most one per batch, fewer when its cards are skipped.
+Computed in the background after a sync once a week, or with 重新计算 (about two minutes for 7,000 papers).
+
 ## At a glance (`glance.py`)
 
 No language model is involved, so nothing is paraphrased or invented. The abstract is split into sentences
@@ -82,3 +107,5 @@ the feed is scrolling, because that makes scroll-snap jump back. English text is
 | GET | `/api/paper/{id}` · `/api/img/{id}` | one card · its key figure |
 | GET | `/api/library?kind=` | `like`, `save`, `note`, `hidden`, `all` |
 | GET | `/api/export?kind=&fmt=` | `bibtex`, `md`, `csv`, `json` |
+| GET | `/api/trends` | field trends: last result, progress, categories to choose from |
+| POST | `/api/trends/refresh` | compute again `{scope}` (an arXiv category; empty = follow your reading) |

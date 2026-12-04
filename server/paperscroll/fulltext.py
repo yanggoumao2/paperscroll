@@ -30,7 +30,7 @@ from . import config
 
 log = logging.getLogger("paperscroll.fulltext")
 UA = "paperscroll/0.1 (personal paper reader)"
-VERSION = 6                      # bump when the converter changes: cached documents are rebuilt
+VERSION = 7                      # bump when the converter changes: cached documents are rebuilt
 PID = re.compile(r"^(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$")
 IMG_MAX = 40_000_000
 SHRINK_OVER = 1_500_000
@@ -403,7 +403,14 @@ class Converter:
         return f'<li id="{escape(n.attrs.get("id", ""))}"><span class="rt">{label}</span> {body}</li>'
 
 
+# A raw PDF link written for pdfTeX (\pdfstartlink attr{/Border[0 0 0]} user{/Subtype/Link/A<</S/URI/URI(...)>>}):
+# LaTeXML prints the PDF code as text, with << >> in the old font encoding (¡¡ ¿¿). Keep only a link to the URL.
+PDF_LINK = re.compile(r"(?:attr\s*)?/Border\s*\[[^\]]*\]\s*(?:user\s*)?/Subtype\s*/Link\s*/A\s*(?:¡¡|&lt;&lt;|<<)\s*"
+                      r"/S\s*/URI\s*/URI\s*\(([^()\s<>\"]+)\)\s*(?:¿¿|&gt;&gt;|>>)")
+
+
 def convert(html: str, base: str) -> dict:
+    html = PDF_LINK.sub(lambda m: f'<a class="ltx_ref ltx_href" href="{m.group(1)}">{m.group(1)}</a> ', html)
     root = parse(html)
     doc = root.find(lambda x: x.tag == "article" and x.has("ltx_document")) or root.find(lambda x: x.has("ltx_document"))
     if doc is None:

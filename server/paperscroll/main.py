@@ -231,6 +231,7 @@ class ConfigIn(BaseModel):
     openalex_api_key: str | None = None
     deepl_api_key: str | None = None
     translate_lang: str | None = None
+    translate_engine: str | None = None   # auto / deepl / ai (translate.ENGINES)
     venues: dict[str, dict] | None = None   # journals / conferences added by search: OpenAlex id -> {name, type}
 
 
@@ -289,6 +290,11 @@ def put_config(c: ConfigIn):
         if c.translate_lang not in LANGS:
             raise HTTPException(400, "unsupported language")
         cfg["translate_lang"] = c.translate_lang
+    if c.translate_engine is not None:
+        from .translate import ENGINES
+        if c.translate_engine not in ENGINES:
+            raise HTTPException(400, "unsupported translation engine")
+        cfg["translate_engine"] = c.translate_engine
     config.save(cfg)
     if (cfg["categories"], cfg["window_days"]) != before:   # settings save as they change: sync only when needed
         jobs.trigger()
@@ -368,6 +374,26 @@ def recsys_state():
     return {**recsys.explain(), "version": config.load().get("recommender", "v2")}
 
 
+@app.get("/api/trends")
+async def trends_view():
+    """领域风向: the last computed directions of your field, progress, and the fields to choose from."""
+    from . import trends
+    return await asyncio.to_thread(trends.view)
+
+
+class TrendsIn(BaseModel):
+    scope: str | None = None   # an arXiv category you follow; empty = the one most of your reading comes from
+
+
+@app.post("/api/trends/refresh")
+def trends_refresh(t: TrendsIn):
+    from . import trends
+    scope = (t.scope or "").strip() or None
+    trends.set_scope(scope)
+    started = trends.refresh(scope)
+    return {"started": started, "status": dict(trends.STATE)}
+
+
 class TranslateIn(BaseModel):
     id: str | None = None             # translate this paper's title + abstract sentences
     texts: list[str] | None = None    # or arbitrary selected text
@@ -406,8 +432,10 @@ def translate_(t: TranslateIn):
 def translate_info():
     from . import translate as tr
     cfg = config.load()
+    eng = tr.engine(cfg)
     return {"langs": tr.LANGS, "lang": cfg.get("translate_lang", tr.DEFAULT_LANG),
-            "has_key": bool(cfg.get("deepl_api_key")), "usage": tr.usage()}
+            "engine": cfg.get("translate_engine") or "auto", "active": eng, "ai_enabled": bool(cfg.get("ai_enabled")),
+            "has_key": bool(cfg.get("deepl_api_key")), "usage": tr.usage() if eng == "deepl" else None}
 
 
 # ------------------------------------------------------------------ AI tools installed on this computer (agents.py)

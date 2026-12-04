@@ -409,6 +409,13 @@ def _sem(pid: str) -> threading.Semaphore:
     return _sems.setdefault(pid, threading.Semaphore(1))   # one call per tool at a time: subscriptions rate-limit
 
 
+LANE_SLOTS = 3   # a lane (translation) runs a few short calls side by side, apart from the explanations
+
+
+def _lane(pid: str, lane: str) -> threading.Semaphore:
+    return _sems.setdefault(f"{pid}:{lane}", threading.Semaphore(LANE_SLOTS))
+
+
 def _extract_json(text: str):
     text = text.strip()
     m = re.search(r"```(?:json)?\s*(.+?)```", text, re.S)
@@ -438,13 +445,15 @@ def _thread_state(tool: str, thread: str) -> tuple[str, dict]:
 
 def run(prompt: str, provider: str | None = None, *, model: str | None = None, schema: dict | None = None,
         timeout: int = 600, files: dict[str, str] | None = None, strict: bool = False,
-        thread: str | None = None) -> dict:
+        thread: str | None = None, lane: str | None = None) -> dict:
     """Run one prompt without tools that can change anything. `files` are written into the scratch folder (the
     paper's full text, say) so agentic CLIs can read them instead of receiving one huge prompt. With `schema`, the
     answer is parsed JSON (enforced by the CLI where it supports a schema).
 
     `thread` (a paper id, say): Codex and Claude Code continue one conversation per thread, in a folder of its own,
-    so a second question about the same paper does not read the paper again. Other tools start fresh each time."""
+    so a second question about the same paper does not read the paper again. Other tools start fresh each time.
+
+    `lane` (CLI tools): queue in that lane, up to LANE_SLOTS calls at once, instead of one call per tool."""
     from . import config
     if not config.load().get("ai_enabled"):
         raise AgentError("AI 功能没有开启（设置 → AI 工具）")
@@ -471,7 +480,7 @@ def run(prompt: str, provider: str | None = None, *, model: str | None = None, s
     else:
         place, resume, new_id = tempfile.TemporaryDirectory(prefix="paperscroll-agent-"), None, None
     stale = False
-    with _sem(spec.id), place as tmp:
+    with (_lane(spec.id, lane) if lane else _sem(spec.id)), place as tmp:
         d = Path(tmp)
         for name, body in (files or {}).items():
             (d / Path(name).name).write_text(body, encoding="utf-8")

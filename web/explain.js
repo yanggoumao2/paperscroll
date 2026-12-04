@@ -352,10 +352,10 @@
     const u = paraSel; hideBtn(); clearPara(); unit = null;
     if (!u) return;
     const head = u.text.length > 120 ? u.text.slice(0, 120) + "…" : u.text;
-    R.showPop(`<div class="pop-k">译文 · 第 ${esc(u.pg.dataset.n)} 页</div><div class="ex-src">${esc(head)}</div><div class="tr-out">翻译中…</div>`);
+    R.showPop(`<div class="pop-k">译文 · 第 ${esc(u.pg.dataset.n)} 页</div><div class="ex-src">${esc(head)}</div><div class="tr-out">${A.esc(A.trHint())}</div>`);
     const out = $(".rd-pop .tr-out");
     try {
-      const r = await api("/api/translate", { method: "POST", body: { texts: [u.text] }, timeout: 60000 });
+      const r = await api("/api/translate", { method: "POST", body: { texts: [u.text] }, timeout: 300000 });
       if (out && out.isConnected) { out.textContent = r.texts[0]; out.setAttribute("lang", A.langAttr(r.lang)); }
     } catch (e) { if (out && out.isConnected) R.hidePop(); A.trError(e); }
   });
