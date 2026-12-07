@@ -82,6 +82,11 @@ your Wi-Fi at home and over [Tailscale](https://tailscale.com) (a private networ
 - Uses an AI tool already on your computer — Codex, Claude Code, Antigravity, Gemini CLI, Ollama, LM Studio and
   others — with your own account, and only when you tap. Settings show which tool and model are used; the answer
   window can switch them.
+- Only command-line tools and local model servers can be called; chat apps and websites (ChatGPT, Gemini, Doubao)
+  cannot. The Codex desktop app counts: its built-in CLI is found on Windows.
+- DeepSeek can be used with your own API key (Settings → AI 工具), paid from your DeepSeek balance; the key stays
+  on your computer and is sent only to DeepSeek. TRAE CLI (TRAE Enterprise flagship plan only) offers Doubao and
+  DeepSeek models too.
 - Explain a sentence, a paragraph or a formula, then ask follow-up questions; or ask about the whole paper or one
   section (问 AI, or 问 beside an entry of the contents) without selecting anything.
 - Answers cite the paper and are kept on your computer: explained parts are underlined and reopen with their

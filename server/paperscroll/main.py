@@ -206,7 +206,7 @@ def status():
             "sync_times": cfg["sync_times"], "has_s2_key": bool(cfg.get("s2_api_key")),
             "has_openalex_key": bool(cfg.get("openalex_api_key")), "has_deepl_key": bool(cfg.get("deepl_api_key")),
             # only the last 4 characters, so you can see which key is saved (every request here is from a paired device)
-            "keys": {k: _tail(cfg.get(f"{k}_api_key")) for k in ("openalex", "s2", "deepl")},
+            "keys": {k: _tail(cfg.get(f"{k}_api_key")) for k in ("openalex", "s2", "deepl", "deepseek")},
             "openalex_usage": _oa_usage(),
             "translate_lang": cfg.get("translate_lang", "ZH-HANS"), "oa_enriched": oa, "web_version": web_version(),
             "venue_names": _venue_names(cfg["categories"])}
@@ -230,6 +230,7 @@ class ConfigIn(BaseModel):
     s2_api_key: str | None = None
     openalex_api_key: str | None = None
     deepl_api_key: str | None = None
+    deepseek_api_key: str | None = None
     translate_lang: str | None = None
     translate_engine: str | None = None   # auto / deepl / ai (translate.ENGINES)
     venues: dict[str, dict] | None = None   # journals / conferences added by search: OpenAlex id -> {name, type}
@@ -285,6 +286,11 @@ def put_config(c: ConfigIn):
         cfg["openalex_api_key"] = c.openalex_api_key.strip()
     if c.deepl_api_key is not None:
         cfg["deepl_api_key"] = c.deepl_api_key.strip()
+    if c.deepseek_api_key is not None:
+        k = c.deepseek_api_key.strip()
+        if len(k) > 200 or not k.isascii() or not k.isprintable():   # it goes into an HTTP header
+            raise HTTPException(400, "DeepSeek API key 格式不对")
+        cfg["deepseek_api_key"] = k
     if c.translate_lang is not None:
         from .translate import LANGS
         if c.translate_lang not in LANGS:
@@ -296,6 +302,9 @@ def put_config(c: ConfigIn):
             raise HTTPException(400, "unsupported translation engine")
         cfg["translate_engine"] = c.translate_engine
     config.save(cfg)
+    if c.deepseek_api_key is not None:   # the AI tool list must see the new key at once
+        from . import agents
+        agents._cache["at"] = 0.0
     if (cfg["categories"], cfg["window_days"]) != before:   # settings save as they change: sync only when needed
         jobs.trigger()
     return status()

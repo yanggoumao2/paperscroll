@@ -1182,7 +1182,7 @@
   // which keys are saved (last 4 characters) and how much of the OpenAlex budget is used
   function renderKeys(s) {
     const k = s.keys || {};
-    for (const [id, v] of [["openalex", k.openalex], ["s2", k.s2], ["deepl", k.deepl]]) {
+    for (const [id, v] of [["openalex", k.openalex], ["s2", k.s2], ["deepl", k.deepl], ["deepseek", k.deepseek]]) {
       const el = $("#k-" + id); if (!el) continue;
       el.innerHTML = v ? `<b>已保存</b> <code>${esc(v)}</code>` : "<span>未设置</span>";
       el.classList.toggle("on", !!v);
@@ -1290,7 +1290,7 @@
   }
   function agentState(p) {
     if (p.usable) return p.headless === "verified" ? '<b class="ok">可用</b>' : '<b class="ok">可用 · 实验</b>';
-    if (p.signed_in === false) return '<b class="warn">未登录</b>';
+    if (p.signed_in === false) return p.kind === "api" ? '<b class="warn">key 无效</b>' : '<b class="warn">未登录</b>';
     return p.headless === "none" ? '<span class="muted">仅检测</span>' : '<span class="muted">不可用</span>';
   }
   // "本周已用 23%，12月3日 08:00 重置" from the windows the tool reports
@@ -1303,7 +1303,8 @@
       (at && !isNaN(at) ? `<br><span class="muted">${esc(u.source || "")}，${at.getMonth() + 1}月${at.getDate()}日 ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}</span>` : "");
   }
   function renderAgents(r) {
-    const ps = r.providers || [], shown = ps.filter((p) => p.installed), missing = ps.filter((p) => !p.installed);
+    // an API without a key is not "missing": its key box is right below the list
+    const ps = r.providers || [], shown = ps.filter((p) => p.installed), missing = ps.filter((p) => !p.installed && p.kind !== "api");
     const usable = ps.filter((p) => p.usable);
     aiOn = !!r.enabled;
     $$("#s-ai-on button").forEach((b) => { b.classList.toggle("on", b.dataset.v === (aiOn ? "1" : "0")); b.disabled = !usable.length && b.dataset.v === "1"; });
@@ -1327,7 +1328,7 @@
         ${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}
         ${p.usable ? `<div><button class="btn ghost small agent-test" ${aiOn ? "" : "disabled"}>测试连通</button><span class="agent-res muted">${aiOn ? "" : " 开启后才能测试（会用一点额度）"}</span></div>` : ""}
       </div>`;
-    }).join("") : '<div class="agent">没检测到 AI 工具。装好 Codex、Claude Code、Gemini CLI 或 Ollama 后点「重新检测」。</div>') +
+    }).join("") : '<div class="agent">没检测到 AI 工具。要的是命令行版：Codex（npm i -g @openai/codex，或装 Codex 桌面版）、Claude Code、Gemini CLI（npm i -g @google/gemini-cli），或者本机模型 Ollama。装好后点「重新检测」。聊天网页和聊天客户端（ChatGPT、Gemini、豆包等）不能被调用。也可以在下面填 DeepSeek API key。</div>') +
       (missing.length ? `<div class="muted agent-missing">未检测到：${esc(missing.map((p) => p.name).join("、"))}</div>` : "");
     const dflt = usable.find((p) => p.id === r.default) ? r.default : "";
     $("#s-agent-default").innerHTML = (dflt ? "" : `<option value="">${usable.length ? `自动（${esc(usable[0].name)}）` : "—"}</option>`) +
@@ -1661,13 +1662,14 @@
   const saveCatsSoon = debounce(saveCats, 1200);
   $("#s-window").addEventListener("change", saveCats);
   // API keys: saved when the field is left with something in it; the field then shows the saved key's last digits
-  for (const [sel, name] of [["#s-oakey", "openalex_api_key"], ["#s-s2key", "s2_api_key"], ["#s-deepl", "deepl_api_key"]]) {
+  for (const [sel, name] of [["#s-oakey", "openalex_api_key"], ["#s-s2key", "s2_api_key"], ["#s-deepl", "deepl_api_key"], ["#s-dskey", "deepseek_api_key"]]) {
     $(sel).addEventListener("change", async () => {
       const v = $(sel).value.trim(); if (!v) return;
       const s = await putConfig({ [name]: v }, $(sel));
       if (!s) return;
       $(sel).value = ""; renderKeys(s);
       if (name === "deepl_api_key") { state.cards.forEach((c) => { c._tr = null; }); api("/api/translate/info").then(renderTranslate).catch(() => {}); }
+      if (name === "deepseek_api_key") loadAgents(true);
     });
   }
   $("#s-tr-engine").addEventListener("change", async () => {

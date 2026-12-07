@@ -1,8 +1,10 @@
 """Coding-agent CLIs and local model servers already installed on this computer (Codex, Claude Code, Gemini CLI,
-Antigravity, Cursor, OpenCode, Ollama, ...): detection, and a single headless call used by the AI features.
+Antigravity, Cursor, OpenCode, Ollama, ...), plus DeepSeek through an API key the user enters: detection, and a
+single headless call used by the AI features.
 
-PaperScroll never stores or asks for these tools' credentials: it runs the user's own signed-in CLI as a child
-process, so the cost lands on the subscription the user already has. Each call runs in an empty scratch folder,
+PaperScroll never stores or asks for the CLIs' credentials: it runs the user's own signed-in CLI as a child
+process, so the cost lands on the subscription the user already has. The one exception is the DeepSeek API key,
+which the user types into settings (stored in config.json like the DeepL key) and which is sent only to DeepSeek. Each call runs in an empty scratch folder,
 read-only where the CLI supports it, with the prompt passed on stdin (or in a file) and never as a shell string,
 because paper text is untrusted input."""
 from __future__ import annotations
@@ -44,7 +46,7 @@ class Spec:
     id: str
     name: str
     vendor: str
-    kind: str                       # "cli" (agent CLI) | "http" (local model server)
+    kind: str                       # "cli" (agent CLI) | "http" (local model server) | "api" (hosted, API key)
     bins: list[str] = field(default_factory=list)
     version_args: list[str] = field(default_factory=lambda: ["--version"])
     auth_args: list[str] | None = None          # exit code 0 = signed in
@@ -52,7 +54,8 @@ class Spec:
     cred_env: list[str] = field(default_factory=list)
     headless: str = "none"          # "verified" | "experimental" | "none"
     note: str = ""
-    url: str = ""                   # http kind: base URL
+    url: str = ""                   # http / api kind: base URL
+    key: str = ""                   # api kind: the config entry holding the API key
 
 
 SPECS: list[Spec] = [
@@ -68,6 +71,10 @@ SPECS: list[Spec] = [
          headless="experimental"),
     Spec("opencode", "OpenCode", "SST", "cli", ["opencode"], headless="experimental"),
     Spec("qwen", "Qwen Code", "Alibaba", "cli", ["qwen"], cred_env=["DASHSCOPE_API_KEY"], headless="experimental"),
+    # TRAE CLI 2.0 (ByteDance; Doubao, DeepSeek and other models behind one TRAE sign-in). `exec` mirrors `codex exec`.
+    # Per docs.trae.cn it is only for TRAE Enterprise flagship-plan customers (checked 2026-12-06).
+    Spec("trae", "TRAE CLI", "字节跳动", "cli", ["traecli"], auth_args=["login", "status"], headless="experimental",
+         note="可用豆包、DeepSeek 等模型；仅 TRAE 企业版旗舰版账号能用"),
     Spec("copilot", "GitHub Copilot CLI", "GitHub", "cli", ["copilot"], headless="none",
          note="已检测；无界面调用的权限参数还没核实，暂不调用"),
     Spec("grok", "Grok CLI", "xAI", "cli", ["grok"], headless="none"),
@@ -75,6 +82,9 @@ SPECS: list[Spec] = [
     Spec("kimi", "Kimi CLI", "Moonshot", "cli", ["kimi"], headless="none"),
     Spec("pi", "Pi", "pi.dev", "cli", ["pi"], headless="none"),
     Spec("amp", "Amp", "Sourcegraph", "cli", ["amp"], headless="none"),
+    # OpenAI-compatible chat API (api-docs.deepseek.com); pay-as-you-go from the user's own DeepSeek balance
+    Spec("deepseek", "DeepSeek", "DeepSeek（API key）", "api", url="https://api.deepseek.com", key="deepseek_api_key",
+         headless="experimental"),
     Spec("ollama", "Ollama", "本地模型", "http", ["ollama"], url="http://127.0.0.1:11434", headless="verified"),
     Spec("lmstudio", "LM Studio", "本地模型", "http", ["lms"], url="http://127.0.0.1:1234", headless="experimental"),
 ]
@@ -92,10 +102,12 @@ def _extra_dirs() -> list[Path]:
         appdata, local = Path(e.get("APPDATA", "")), Path(e.get("LOCALAPPDATA", ""))
         d += [appdata / "npm", local / "Programs/Ollama", local / "Programs/cursor/resources/app/bin",
               HOME / ".gemini/antigravity/bin", local / "Programs/antigravity/bin", HOME / "scoop/shims",
-              HOME / ".lmstudio/bin"]
+              HOME / ".lmstudio/bin", local / "Programs/TraeCLI/bin"]
     else:
+        # the Codex desktop app's own copy of the CLI on macOS (assumed to match the Windows layout; not checked)
         d += [HOME / ".lmstudio/bin", HOME / ".antigravity/antigravity/bin",
-              Path("/Applications/Antigravity.app/Contents/Resources/app/bin")]
+              Path("/Applications/Antigravity.app/Contents/Resources/app/bin"),
+              Path("/Applications/Codex.app/Contents/Resources")]
     nvm = HOME / ".nvm/versions/node"
     if nvm.is_dir():
         d += sorted((p / "bin" for p in nvm.iterdir()), reverse=True)
@@ -118,12 +130,40 @@ def _t3_agy() -> str | None:
     return None
 
 
+def _codex_desktop() -> str | None:
+    """The Codex desktop app (Microsoft Store package) carries the CLI in app\\resources\\codex.exe, which is not on
+    PATH and has no command alias. Listing C:\\Program Files\\WindowsApps is denied to users, so the folder comes from
+    the per-user package registry. Measured 2026-12-06: that codex.exe runs from outside the package and shares
+    ~/.codex (sign-in included) with the npm CLI."""
+    if not WIN:
+        return None
+    import winreg
+    key = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+    found = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                name = winreg.EnumKey(k, i)
+                if not name.startswith("OpenAI.Codex_"):
+                    continue
+                with contextlib.suppress(OSError), winreg.OpenKey(k, name) as pk:
+                    exe = Path(winreg.QueryValueEx(pk, "PackageRootFolder")[0]) / "app" / "resources" / "codex.exe"
+                    if exe.is_file():
+                        ver = tuple(int(x) for x in re.findall(r"\d+", name.split("_")[1])[:4])
+                        found.append((ver, str(exe)))
+    except OSError:
+        return None
+    return max(found)[1] if found else None   # an old version can linger next to the new one during an update
+
+
 def _which(names: list[str]) -> str | None:
     path = os.pathsep.join([os.environ.get("PATH", "")] + [str(p) for p in _extra_dirs()])
     for n in names:
         p = shutil.which(n, path=path)
         if p:
             return p
+    if "codex" in names:
+        return _codex_desktop()
     return _t3_agy() if "agy" in names else None
 
 
@@ -157,6 +197,8 @@ def _detect_cli(s: Spec) -> dict:
     if not exe:
         out["note"] = ""
         return out
+    if s.id == "codex" and "WindowsApps" in exe:
+        out["note"] = "用的是 Codex 桌面版自带的命令行"
     if s.version_args:
         code, text = _quick(exe, s.version_args)
         if code == 0:
@@ -201,6 +243,41 @@ def _detect_http(s: Spec) -> dict:
     return out
 
 
+def _api_key(s: Spec) -> str:
+    from . import config
+    return (config.load().get(s.key) or "").strip()
+
+
+def _detect_api(s: Spec) -> dict:
+    """A saved key = "installed"; listing the models checks the key (no tokens spent), and DeepSeek's balance is
+    shown in settings, since every call is paid from it."""
+    out = {"id": s.id, "name": s.name, "vendor": s.vendor, "kind": s.kind, "installed": False, "path": None,
+           "version": None, "signed_in": None, "headless": s.headless, "note": "", "models": []}
+    k = _api_key(s)
+    if not k:
+        return out
+    out["installed"] = True
+    h = {"Authorization": f"Bearer {k}"}
+    try:
+        r = httpx.get(s.url + "/models", headers=h, timeout=8)
+        if r.status_code == 401:
+            out.update(signed_in=False, note="API key 无效，请重新填写")
+            return out
+        r.raise_for_status()
+        out["models"] = [m["id"] for m in r.json().get("data", []) if MODEL_RE.match(m.get("id", ""))]
+        out["signed_in"] = True
+    except Exception as e:   # offline: keep it usable, the call itself will report what is wrong
+        out["note"] = f"暂时连不上 DeepSeek（{type(e).__name__}）"
+    if out["signed_in"]:
+        try:
+            b = httpx.get(s.url + "/user/balance", headers=h, timeout=8).json()
+            bal = "，".join(f"{i.get('total_balance')} {i.get('currency')}" for i in b.get("balance_infos", []))
+            out["note"] = f"账户余额：{bal or '0'}" + ("" if b.get("is_available", True) else "（余额不足，调用会失败）")
+        except Exception:
+            pass
+    return out
+
+
 _cache: dict = {"at": 0.0, "list": None}
 _cache_lock = threading.Lock()
 
@@ -210,8 +287,9 @@ def detect(force: bool = False) -> list[dict]:
     with _cache_lock:
         if not force and _cache["list"] is not None and time.time() - _cache["at"] < 300:
             return _cache["list"]
+        detectors = {"http": _detect_http, "api": _detect_api}
         with ThreadPoolExecutor(max_workers=8) as ex:
-            res = list(ex.map(lambda s: _detect_http(s) if s.kind == "http" else _detect_cli(s), SPECS))
+            res = list(ex.map(lambda s: detectors.get(s.kind, _detect_cli)(s), SPECS))
         for r in res:
             r["usable"] = bool(r["installed"] and r["headless"] != "none" and r["signed_in"] is not False
                                and (r["kind"] != "http" or r["models"]))
@@ -225,13 +303,14 @@ def get(pid: str) -> dict | None:
 
 def _why_not(p: dict) -> str:
     if not p["installed"]:
-        return "没有安装"
+        return "还没有填 API key（设置 → AI 工具）" if p["kind"] == "api" else "没有安装"
     if p["headless"] == "none":
         return p["note"] or "还不支持后台调用"
     if p["signed_in"] is False:
-        return "还没登录（在终端里运行它登录一次）"
+        return p["note"] if p["kind"] == "api" else "还没登录（在终端里运行它登录一次）"
     if p["kind"] == "http" and not p["models"]:
         return p["note"] or "没有模型"
+
     return "不可用"
 
 
@@ -249,7 +328,7 @@ def pick(preferred: str | None = None, strict: bool = False) -> dict:
     dflt = config.load().get("agent_provider")
     p = next((x for x in ps if x["usable"] and x["id"] == dflt), None) or next((x for x in ps if x["usable"]), None)
     if not p:
-        raise AgentError("这台电脑上没有可用的 AI 工具（Codex、Claude Code、Gemini CLI、Ollama 等）")
+        raise AgentError("这台电脑上没有可用的 AI 工具（Codex、Claude Code、Gemini CLI 等命令行工具，或 Ollama 本机模型）")
     return p
 
 
@@ -297,6 +376,12 @@ def models_for(pid: str) -> list[dict]:
             next((m for m in ms if "flash" in m[0]), None)
         return [{"id": k, "name": n, "note": "", "cheapest": (k, n) == best} for k, n in ms]
     p = next((x for x in (_cache["list"] or []) if x["id"] == pid), None)
+    if pid == "deepseek":
+        # deepseek-chat answers directly; deepseek-reasoner thinks first (slower, more tokens, so it costs more)
+        ms = (p or {}).get("models") or ["deepseek-chat", "deepseek-reasoner"]
+        best = next((m for m in ms if "chat" in m or "flash" in m), ms[0])
+        return [{"id": m, "name": m + ("（推理，更慢更贵）" if "reason" in m else ""), "note": "", "cheapest": m == best}
+                for m in ms]
     if p and p["kind"] == "http":   # local models, sorted smallest first
         return [{"id": m, "name": m, "note": "", "cheapest": i == 0} for i, m in enumerate(p["models"])]
     return []
@@ -453,7 +538,7 @@ def run(prompt: str, provider: str | None = None, *, model: str | None = None, s
     `thread` (a paper id, say): Codex and Claude Code continue one conversation per thread, in a folder of its own,
     so a second question about the same paper does not read the paper again. Other tools start fresh each time.
 
-    `lane` (CLI tools): queue in that lane, up to LANE_SLOTS calls at once, instead of one call per tool."""
+    `lane` (CLI tools and APIs): queue in that lane, up to LANE_SLOTS calls at once, instead of one call per tool."""
     from . import config
     if not config.load().get("ai_enabled"):
         raise AgentError("AI 功能没有开启（设置 → AI 工具）")
@@ -462,11 +547,15 @@ def run(prompt: str, provider: str | None = None, *, model: str | None = None, s
     model = model or model_for(p["id"])
     if model and not MODEL_RE.match(model):
         raise AgentError("bad model name")
-    if spec.kind == "http":
+    if spec.kind in ("http", "api"):
         if files:
             prompt = "\n\n".join(f"<file name=\"{k}\">\n{v}\n</file>" for k, v in files.items()) + "\n\n" + prompt
-        text = _run_http(spec, prompt, model, schema, timeout)
-        return _finish(p, model, text, schema, 0)
+        if schema and spec.kind == "api":   # JSON mode needs the word JSON in the prompt, and the schema is not enforced
+            prompt += "\n\n只输出符合下面 JSON Schema 的 JSON，不要其他文字：\n" + json.dumps(schema, ensure_ascii=False)
+        t0 = time.time()
+        with _lane(spec.id, lane) if lane and spec.kind == "api" else _sem(spec.id):
+            text = _run_http(spec, prompt, model, schema, timeout)
+        return _finish(p, model, text, schema, time.time() - t0)
     t0, base_prompt = time.time(), prompt
     keep = thread if thread and spec.id in ("codex", "claude") else None
     if keep:
@@ -571,6 +660,14 @@ def _cli_args(spec: Spec, d: Path, prompt: str, model: str | None, schema: dict 
         if schema and not (WIN and str(_which(spec.bins) or "").lower().endswith((".cmd", ".bat"))):
             a += ["--json-schema", json.dumps(schema)]   # not through cmd.exe: its quoting of JSON is unreliable
         return a, prompt, None
+    if spec.id == "trae":   # `traecli exec`: Codex's flags (docs.trae.cn/cli_command-line-parameters); "-" = stdin
+        out = d / "_answer.txt"
+        a = ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-a", "never", "--color", "never",
+             "-C", str(d), "-o", str(out), *(["-m", model] if model else [])]
+        if schema:
+            (d / "_schema.json").write_text(json.dumps(_strict(schema)), encoding="utf-8")
+            a += ["--output-schema", str(d / "_schema.json")]
+        return a + ["-"], prompt, out
     if spec.id in ("gemini", "qwen"):     # stdin is prepended to -p
         return ["--output-format", "json", "--approval-mode", "default", *m, "-p", "按上面的要求作答。"], prompt, None
     # CLIs that take the prompt as an argument: put it in a file instead (no long or untrusted text on a command line)
@@ -654,21 +751,41 @@ def _parse_cli(spec: Spec, out: str):
     return out.strip(), None
 
 
+API_ERRORS = {401: "API key 无效", 402: "账户余额不足", 422: "请求参数不对", 429: "请求太频繁，稍后再试",
+              500: "服务出错，稍后再试", 503: "服务繁忙，稍后再试"}
+
+
 def _run_http(spec: Spec, prompt: str, model: str | None, schema: dict | None, timeout: int) -> str:
     if not model:
         raise AgentError(f"{spec.name} 里还没有模型")
-    with _sem(spec.id):
-        if spec.id == "ollama":
-            body = {"model": model, "stream": False, "messages": [{"role": "user", "content": prompt}]}
-            if schema:
-                body["format"] = schema
-            r = httpx.post(spec.url + "/api/chat", json=body, timeout=timeout)
-            r.raise_for_status()
-            return r.json()["message"]["content"]
-        body = {"model": model, "messages": [{"role": "user", "content": prompt}]}
-        r = httpx.post(spec.url + "/v1/chat/completions", json=body, timeout=timeout)
+    if spec.id == "ollama":
+        body = {"model": model, "stream": False, "messages": [{"role": "user", "content": prompt}]}
+        if schema:
+            body["format"] = schema
+        r = httpx.post(spec.url + "/api/chat", json=body, timeout=timeout)
         r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
+        return r.json()["message"]["content"]
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}]}
+    if spec.kind == "api":
+        if schema:   # JSON mode; run() has put the schema into the prompt
+            body["response_format"] = {"type": "json_object"}
+        try:
+            r = httpx.post(spec.url + "/chat/completions", json=body, timeout=timeout,
+                           headers={"Authorization": f"Bearer {_api_key(spec)}"})
+        except httpx.TimeoutException:
+            raise AgentError(f"{spec.name} 超过 {timeout // 60} 分钟没有回答")
+        except httpx.HTTPError as e:
+            raise AgentError(f"连不上 {spec.name}：{type(e).__name__}")
+        if r.status_code != 200:
+            try:
+                msg = r.json().get("error", {}).get("message", "")
+            except ValueError:
+                msg = r.text
+            raise AgentError(f"{spec.name}：{API_ERRORS.get(r.status_code, f'出错（{r.status_code}）')} {msg[:150]}".strip())
+        return r.json()["choices"][0]["message"]["content"] or ""
+    r = httpx.post(spec.url + "/v1/chat/completions", json=body, timeout=timeout)
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
 
 
 def _finish(p: dict, model: str | None, text: str, schema: dict | None, secs: float, structured=None) -> dict:

@@ -5,4 +5,4 @@ import os as _os
 # PDF helper. The index is one matrix-vector product per feed: a few threads are as fast. Must be set before numpy.
 _os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"

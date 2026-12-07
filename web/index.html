@@ -158,12 +158,16 @@
       </section>
       <section>
         <h2>AI 工具</h2>
-        <label>在全文中选中句子或点公式，可用本机的 Codex、Claude Code、Gemini CLI、Ollama 等工具解释。仅在点「解释」时调用，使用你自己账号的额度；所选内容会发送给该工具（Ollama、LM Studio 在本机运行）。</label>
+        <label>在全文中选中句子或点公式，可用本机的 Codex、Claude Code、Gemini CLI、Ollama 等工具解释，也可以填 DeepSeek API key。仅在点「解释」时调用，使用你自己账号的额度；所选内容会发送给该工具（Ollama、LM Studio 在本机运行）。</label>
         <div class="row"><span>使用 AI 工具</span><div class="seg" id="s-ai-on"><button data-v="0">关闭</button><button data-v="1">开启</button></div></div>
         <div id="s-ai-why" class="key-state"></div>
         <div class="row"><span>默认使用</span><select id="s-agent-default"></select></div>
         <div id="s-agents" class="agent-list">…</div>
         <button id="s-agent-refresh" class="btn ghost small">重新检测</button>
+        <label for="s-dskey">DeepSeek API key（可选）</label>
+        <input id="s-dskey" type="password" placeholder="platform.deepseek.com/api_keys">
+        <div class="key-state" id="k-deepseek"></div>
+        <label>填了就能用 DeepSeek 解释、提问和翻译，按用量从你的 DeepSeek 账户余额扣费。key 只保存在这台电脑上，只发给 DeepSeek。</label>
       </section>
       <section>
         <h2>推荐系统学到的</h2>

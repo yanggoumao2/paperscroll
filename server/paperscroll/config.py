@@ -25,6 +25,7 @@ DEFAULTS = {
     "s2_api_key": "",
     "openalex_api_key": "",
     "deepl_api_key": "",
+    "deepseek_api_key": "",  # optional: DeepSeek as an AI tool (agents.py), paid from the user's own DeepSeek balance
     "translate_lang": "ZH-HANS",
     "translate_engine": "auto",   # translate.ENGINES: DeepL when a key is set, else the AI tool
     "sync_times": ["12:35", "23:30"],

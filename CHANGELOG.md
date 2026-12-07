@@ -2,6 +2,21 @@
 
 PaperScroll is actively maintained; this file lists user-visible changes. Dates are UTC+8.
 
+## 0.8.0 — 2026-12-07
+
+- AI tools: the Codex desktop app is now found on Windows even without the npm CLI. It keeps its own copy of the
+  Codex CLI inside the app package, which is not on PATH; PaperScroll now finds it through the app's package
+  registration and uses it like the npm CLI (same sign-in and quota).
+- AI tools: TRAE CLI (`traecli`, ByteDance) can be used, experimental; it offers Doubao, DeepSeek and other
+  models. TRAE's documentation limits it to TRAE Enterprise flagship-plan customers.
+- AI tools: DeepSeek, with your own API key (Settings → AI 工具 → DeepSeek API key), experimental. It explains,
+  answers questions and translates like the other tools, paid from your DeepSeek balance, which settings show.
+  The models are listed from DeepSeek; the default is deepseek-chat (deepseek-reasoner thinks first and costs
+  more). The key is stored on your computer like the DeepL key and sent only to api.deepseek.com.
+- Settings → AI 工具 explains that command-line tools are needed (with the install commands): chat apps and
+  websites (ChatGPT, Gemini, Doubao) cannot be called.
+- Android app 0.8.0 (versionCode 10): only the number changes.
+
 ## 0.7.0 — 2026-12-04
 
 - New page 风向 (field trends, in the bottom bar): what your field publishes compared with what the feed shows you,
